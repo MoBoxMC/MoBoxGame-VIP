@@ -52,11 +52,11 @@ public final class DatabaseSettings {
         String database = config.getString("database","moboxgame").trim();
         String username = config.getString("username","root");
         String password = config.getString("password","");
-        String tablePrefix = config.getString("tablePrefix","mg_").trim();
-        int poolMaxSize = config.getInt("pool.maxSize",8);
-        int borrowTimeout = config.getInt("pool.borrowTimeoutMillis",5000);
-        int connectTimeout = config.getInt("pool.connectionTimeoutMillis",5000);
-        int socketTimeout = config.getInt("pool.socketTimeoutMillis",10000);
+        String tablePrefix = config.getString("table-prefix","mg_").trim();
+        int poolMaxSize = config.getInt("pool.max-size",8);
+        int borrowTimeout = config.getInt("pool.borrow-timeout-millis",5000);
+        int connectTimeout = config.getInt("pool.connection-timeout-millis",5000);
+        int socketTimeout = config.getInt("pool.socket-timeout-millis",10000);
 
         if (host.isEmpty() || host.contains("/") || host.contains("?") || host.contains(";")) {
             throw new IllegalArgumentException("mysql.host 配置无效");
@@ -68,29 +68,29 @@ public final class DatabaseSettings {
             throw new IllegalArgumentException("mysql.database 只能包含字母、数字、下划线、美元符号和短横线");
         }
         if (!tablePrefix.matches("[A-Za-z0-9_]*")) {
-            throw new IllegalArgumentException("mysql.tablePrefix 只能包含字母、数字和下划线");
+            throw new IllegalArgumentException("mysql.table-prefix 只能包含字母、数字和下划线");
         }
         if (poolMaxSize < 1 || poolMaxSize > 64) {
-            throw new IllegalArgumentException("mysql.pool.maxSize 必须在 1-64 之间");
+            throw new IllegalArgumentException("mysql.pool.max-size 必须在 1-64 之间");
         }
         if (borrowTimeout < 100 || connectTimeout < 100 || socketTimeout < 100) {
             throw new IllegalArgumentException("MySQL 超时时间必须至少为 100 毫秒");
         }
-        String characterEncoding = config.getString("properties.characterEncoding","utf8").trim();
-        String serverTimezone = config.getString("properties.serverTimezone","").trim();
+        String characterEncoding = config.getString("properties.character-encoding","utf8").trim();
+        String serverTimezone = config.getString("properties.server-timezone","").trim();
         if (!characterEncoding.matches("[A-Za-z0-9_-]+")) {
-            throw new IllegalArgumentException("mysql.properties.characterEncoding 配置无效");
+            throw new IllegalArgumentException("mysql.properties.character-encoding 配置无效");
         }
         if (!serverTimezone.isEmpty() && !serverTimezone.matches("[A-Za-z0-9_+\\-/:]+")) {
-            throw new IllegalArgumentException("mysql.properties.serverTimezone 配置无效");
+            throw new IllegalArgumentException("mysql.properties.server-timezone 配置无效");
         }
 
         return new DatabaseSettings(
                 host,port,database,username,password,tablePrefix,poolMaxSize,
                 borrowTimeout,connectTimeout,socketTimeout,
-                config.getBoolean("autoCreateTables",true),
-                config.getBoolean("properties.useSSL",false),
-                config.getBoolean("properties.useUnicode",true),
+                config.getBoolean("auto-create-tables",true),
+                config.getBoolean("properties.use-ssl",false),
+                config.getBoolean("properties.use-unicode",true),
                 characterEncoding,
                 serverTimezone
         );

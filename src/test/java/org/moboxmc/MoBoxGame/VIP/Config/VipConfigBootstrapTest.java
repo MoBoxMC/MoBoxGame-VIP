@@ -6,6 +6,7 @@ import org.junit.rules.TemporaryFolder;
 import org.moboxmc.MoBoxGame.Lib.Config.ConfigTemplate;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
@@ -35,7 +36,13 @@ public class VipConfigBootstrapTest {
         VipLevelCatalog catalog = VipLevelCatalog.fromConfig(vipConfig);
         DatabaseSettings database = DatabaseSettings.fromConfig(mysqlConfig);
 
-        assertEquals("vip-01",service.getConfig().getString("serverId",""));
+        VipConfigMigration.requireCurrent(service.getConfig(),"config.yml");
+        VipConfigMigration.requireCurrent(vipConfig,"vip.yml");
+        VipConfigMigration.requireCurrent(mysqlConfig,"mysql.yml");
+        assertEquals(2,service.getConfig().getInt("config-version",-1));
+        assertEquals("vip-01",service.getConfig().getString("server-id",""));
+        assertEquals(PermissionNodes.VIP_ADMIN,
+                service.getConfig().getString("permissions.admin",""));
         assertEquals(3,catalog.getLevels().size());
         assertEquals("moboxgame",database.getDatabase());
         assertEquals("mg_",database.getTablePrefix());

@@ -1,6 +1,7 @@
 package org.moboxmc.MoBoxGame.VIP.Config;
 
 import org.moboxmc.MoBoxGame.Lib.Config.Config;
+import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -61,41 +62,41 @@ public final class VipSettings {
     }
 
     public static VipSettings fromConfig(Config config) {
-        int interval = config.getInt("expiry.checkIntervalSeconds",60);
+        int interval = config.getInt("expiry.check-interval-seconds",60);
         if (interval < 10) {
             interval = 10;
         }
-        int resetHour = config.getInt("dailyReward.resetHour",0);
+        int resetHour = config.getInt("daily-reward.reset-hour",0);
         if (resetHour < 0 || resetHour > 23) {
             resetHour = 0;
         }
-        String dateTimePattern = config.getString("format.dateTime","yyyy-MM-dd HH:mm:ss");
+        String dateTimePattern = config.getString("format.date-time","yyyy-MM-dd HH:mm:ss");
         String multiplierPattern = config.getString("format.multiplier","0.##");
         try {
             new SimpleDateFormat(dateTimePattern);
             new DecimalFormat(multiplierPattern);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("format.dateTime 或 format.multiplier 配置无效",e);
+            throw new IllegalArgumentException("format.date-time 或 format.multiplier 配置无效",e);
         }
         return new VipSettings(
-                config.getInt("configVersion",1),
+                config.getInt("config-version",VipConfigMigration.CURRENT_CONFIG_VERSION),
                 config.getString("messages.file","messages.yml"),
                 config.getString("storage.file","mysql.yml"),
                 config.getString("levels.file","vip.yml"),
                 config.getBoolean("luckperms.enabled",true),
-                config.getBoolean("luckperms.failOnMissing",true),
-                config.getString("luckperms.defaultGroup","default"),
+                config.getBoolean("luckperms.fail-on-missing",true),
+                config.getString("luckperms.default-group","default"),
                 interval,
-                config.getBoolean("expiry.notifyPlayer",true),
-                config.getBoolean("join.syncLuckPerms",true),
-                config.getBoolean("join.showStatus",true),
-                config.getBoolean("join.autoClaimDailyReward",false),
-                config.getBoolean("dailyReward.enabled",true),
-                config.getString("dailyReward.timeZone","Asia/Shanghai"),
+                config.getBoolean("expiry.notify-player",true),
+                config.getBoolean("join.sync-luckperms",true),
+                config.getBoolean("join.show-status",true),
+                config.getBoolean("join.auto-claim-daily-reward",false),
+                config.getBoolean("daily-reward.enabled",true),
+                config.getString("daily-reward.time-zone","Asia/Shanghai"),
                 resetHour,
-                config.getString("permissions.joinFull","moboxgame.vip.joinfull"),
-                config.getString("permissions.priority","moboxgame.vip.priority"),
-                config.getString("permissions.admin","moboxgame.admin.vip"),
+                config.getString("permissions.join-full",PermissionNodes.VIP_JOIN_FULL),
+                config.getString("permissions.priority",PermissionNodes.VIP_PRIORITY),
+                config.getString("permissions.admin",PermissionNodes.VIP_ADMIN),
                 dateTimePattern,
                 multiplierPattern
         );

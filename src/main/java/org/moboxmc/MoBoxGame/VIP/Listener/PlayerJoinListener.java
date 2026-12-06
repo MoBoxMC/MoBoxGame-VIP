@@ -6,6 +6,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Util.TimeUtil;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
@@ -23,11 +24,13 @@ public final class PlayerJoinListener implements Listener {
     private final MoBoxGameVIP plugin;
     private final VipServiceImpl service;
     private final MessageService messages;
+    private final LibLogger logger;
 
-    public PlayerJoinListener(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages) {
+    public PlayerJoinListener(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages, LibLogger logger) {
         this.plugin = plugin;
         this.service = service;
         this.messages = messages;
+        this.logger = logger;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -38,8 +41,7 @@ public final class PlayerJoinListener implements Listener {
                     @Override
                     public void accept(VipStatus status, Throwable throwable) {
                         if (throwable != null) {
-                            plugin.getLogger().warning("玩家加入时加载 VIP 失败：" + player.getName()
-                                    + "，原因 " + throwable.getMessage());
+                            logger.error("玩家加入时加载 VIP 失败：" + player.getName(),throwable);
                             return;
                         }
                         if (plugin.getSettings().isSyncLuckPermsOnJoin()) {

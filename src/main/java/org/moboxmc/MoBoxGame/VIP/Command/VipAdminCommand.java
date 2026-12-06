@@ -7,11 +7,13 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.API.VipOperationCode;
 import org.moboxmc.MoBoxGame.VIP.API.VipOperationResult;
 import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
 import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
+import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 import org.moboxmc.MoBoxGame.VIP.Service.VipServiceImpl;
 import org.moboxmc.MoBoxGame.VIP.Util.DurationParser;
 import org.moboxmc.MoBoxGame.VIP.Util.OfflineUuid;
@@ -32,11 +34,13 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
     private final MoBoxGameVIP plugin;
     private final VipServiceImpl service;
     private final MessageService messages;
+    private final LibLogger logger;
 
-    public VipAdminCommand(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages) {
+    public VipAdminCommand(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages, LibLogger logger) {
         this.plugin = plugin;
         this.service = service;
         this.messages = messages;
+        this.logger = logger;
     }
 
     @Override
@@ -100,7 +104,7 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
 
     private boolean hasAdminPermission(CommandSender sender) {
         return sender.hasPermission(plugin.getSettings().getAdminPermission())
-                || sender.hasPermission("moboxgame.vip.admin");
+                || sender.hasPermission(PermissionNodes.LEGACY_VIP_ADMIN);
     }
 
     private void info(final CommandSender sender, String token) {
@@ -116,8 +120,7 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
                     @Override
                     public void accept(VipStatus status, Throwable throwable) {
                         if (throwable != null) {
-                            plugin.getLogger().warning("查询 VIP 数据失败：" + token
-                                    + "，原因 " + throwable.getMessage());
+                            logger.error("查询 VIP 数据失败：" + token,throwable);
                             sendSync(sender,messages.getWithPrefix("general.database-error"));
                             return;
                         }
@@ -247,8 +250,7 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
             @Override
             public void accept(VipOperationResult result, Throwable throwable) {
                 if (throwable != null) {
-                    plugin.getLogger().warning("VIP 管理操作异常：" + action + " " + target.displayName
-                            + "，原因 " + throwable.getMessage());
+                    logger.error("VIP 管理操作异常：" + action + " " + target.displayName,throwable);
                     sendSync(sender,messages.getWithPrefix("general.database-error"));
                     return;
                 }
@@ -312,8 +314,8 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
         boolean reloaded;
         try {
             reloaded = plugin.reloadPluginConfig();
-        } catch (RuntimeException e) {
-            plugin.getLogger().warning("重载配置失败：" + e.getMessage());
+        } catch (Exception e) {
+            logger.error("重载配置失败",e);
             sendSync(sender,messages.getWithPrefix("general.reload-failed",e.getMessage()));
             return;
         }

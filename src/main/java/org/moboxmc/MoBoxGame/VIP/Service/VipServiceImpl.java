@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.VIP.API.VipApi;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardCode;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardResult;
@@ -15,7 +16,7 @@ import org.moboxmc.MoBoxGame.VIP.Config.VipLevelCatalog;
 import org.moboxmc.MoBoxGame.VIP.Config.VipSettings;
 import org.moboxmc.MoBoxGame.VIP.Database.VipAccount;
 import org.moboxmc.MoBoxGame.VIP.Database.VipRepository;
-import org.moboxmc.MoBoxGame.VIP.LuckPerms.LuckPermsSync;
+import org.moboxmc.MoBoxGame.VIP.Integration.LuckPermsSync;
 import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
 import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
 
@@ -42,6 +43,7 @@ public final class VipServiceImpl implements VipApi {
     private final VipRepository repository;
     private final LuckPermsSync luckPerms;
     private final MessageService messages;
+    private final LibLogger logger;
     private final ExecutorService databaseExecutor;
     private final ScheduledExecutorService maintenanceExecutor;
     private final ConcurrentMap<UUID,VipStatus> cache;
@@ -52,11 +54,12 @@ public final class VipServiceImpl implements VipApi {
     private volatile ScheduledFuture<?> maintenanceTask;
 
     public VipServiceImpl(MoBoxGameVIP plugin, VipRepository repository, LuckPermsSync luckPerms,
-                          MessageService messages, VipSettings settings, VipLevelCatalog catalog) {
+                          MessageService messages, VipSettings settings, VipLevelCatalog catalog, LibLogger logger) {
         this.plugin = plugin;
         this.repository = repository;
         this.luckPerms = luckPerms;
         this.messages = messages;
+        this.logger = logger;
         this.settings = settings;
         this.catalog = catalog;
         this.zoneId = TimeFormats.parseZone(settings.getDailyRewardTimeZone());
@@ -117,10 +120,10 @@ public final class VipServiceImpl implements VipApi {
             try {
                 int expired = repository.expireDue(now);
                 if (expired > 0) {
-                    plugin.getLogger().info("已处理 " + expired + " 个到期 VIP 账号");
+                    logger.info("已处理 " + expired + " 个到期 VIP 账号");
                 }
             } catch (Exception e) {
-                plugin.getLogger().warning("检查 VIP 到期失败：" + e.getMessage());
+                logger.error("检查 VIP 到期失败",e);
             }
 
             Collection<? extends Player> online = Bukkit.getOnlinePlayers();
@@ -142,8 +145,7 @@ public final class VipServiceImpl implements VipApi {
                         applyLuckPerms(uuid,newGroup);
                     }
                 } catch (Exception e) {
-                    plugin.getLogger().warning("刷新在线玩家 VIP 失败：" + player.getName()
-                            + "，原因 " + e.getMessage());
+                    logger.error("刷新在线玩家 VIP 失败：" + player.getName(),e);
                 }
             }
         } finally {
@@ -420,7 +422,7 @@ public final class VipServiceImpl implements VipApi {
         }).exceptionally(new java.util.function.Function<Throwable,VipDailyRewardResult>() {
             @Override
             public VipDailyRewardResult apply(Throwable throwable) {
-                plugin.getLogger().warning("领取每日奖励失败：" + uuid + "，原因 " + rootMessage(throwable));
+                logger.error("领取每日奖励失败：" + uuid,throwable);
                 return new VipDailyRewardResult(VipDailyRewardCode.DATABASE_ERROR,claimDate,"数据库错误");
             }
         });
@@ -429,7 +431,7 @@ public final class VipServiceImpl implements VipApi {
     private void deliverDailyReward(UUID uuid, String username, VipLevel level, String claimDate) {
         final Player player = Bukkit.getPlayer(uuid);
         if (player == null) {
-            plugin.getLogger().warning("每日奖励已记录但玩家已离线：" + username);
+            logger.warn("每日奖励已记录但玩家已离线：" + username);
             return;
         }
         final List<String> commands = level.getDailyRewardCommands();
@@ -448,11 +450,11 @@ public final class VipServiceImpl implements VipApi {
                     try {
                         boolean dispatched = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),command);
                         if (!dispatched) {
-                            plugin.getLogger().warning("每日奖励命令返回失败：" + command);
+                            logger.warn("每日奖励命令返回失败：" + command);
                             player.sendMessage(messages.getWithPrefix("daily.command-failed",command));
                         }
                     } catch (RuntimeException e) {
-                        plugin.getLogger().warning("每日奖励命令异常：" + command + "，原因 " + e.getMessage());
+                        logger.error("每日奖励命令异常：" + command,e);
                     }
                 }
                 for (String rawMessage : rewardMessages) {
@@ -495,14 +497,7 @@ public final class VipServiceImpl implements VipApi {
         plugin.getServer().getScheduler().runTask(plugin,new Runnable() {
             @Override
             public void run() {
-                luckPerms.syncGroup(uuid,group,new LuckPermsSync.SyncCallback() {
-                    @Override
-                    public void onComplete(boolean success, String error) {
-                        if (!success && error != null && !error.isEmpty()) {
-                            plugin.getLogger().warning("LuckPerms 组同步失败：" + uuid + " -> " + group);
-                        }
-                    }
-                });
+                luckPerms.syncGroup(uuid,group,null);
             }
         });
     }
@@ -532,17 +527,10 @@ public final class VipServiceImpl implements VipApi {
     }
 
     private VipOperationResult databaseFailure(String action, Exception e) {
-        plugin.getLogger().warning(action + "：" + rootMessage(e));
+        logger.error(action,e);
         return VipOperationResult.failure(VipOperationCode.DATABASE_ERROR,null,"数据库操作失败");
     }
 
-    private String rootMessage(Throwable throwable) {
-        Throwable current = throwable;
-        while (current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current.getMessage() == null ? current.getClass().getSimpleName() : current.getMessage();
-    }
 
     private String safe(String value, String defaultValue) {
         return value == null || value.trim().isEmpty() ? defaultValue : value.trim();

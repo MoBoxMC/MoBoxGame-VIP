@@ -33,11 +33,11 @@ permissions:
   moboxgame.vip.priority:
     description: 允许使用 VIP 优先队列
     default: false
-  moboxgame.admin.vip:
+  moboxgame.vip.admin:
     description: 允许管理 VIP 数据
     default: op
+  moboxgame.admin.vip:
+    description: moboxgame.vip.admin 的过渡兼容别名
+    default: false
     children:
       moboxgame.vip.admin: true
-  moboxgame.vip.admin:
-    description: 管理 VIP 数据的兼容权限节点
-    default: op

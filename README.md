@@ -17,6 +17,7 @@ Spigot API 和 LuckPerms API 保持 provided，不重复打包。
 
 - MySQL VIP 等级、到期时间、每日领取记录和审计日志。
 - 玩家加入时加载 VIP 信息并同步 LuckPerms 主组与 VIP 继承组。
+- LuckPerms 外部适配位于 `Integration` 包，权限节点常量为 `PermissionNodes`。
 - 在线到期检查、离线下次登录降级、其他后端修改后的在线刷新。
 - VIP 加成倍率、优先队列等级、满房加入能力查询。
 - 每日奖励命令与消息，按配置时区和重置小时保证每日一次。
@@ -25,7 +26,9 @@ Spigot API 和 LuckPerms API 保持 provided，不重复打包。
 - Bukkit ServicesManager 注册稳定 `VipApi`，供 Level、Lobby 和游戏插件调用。
 - `config.yml`、`vip.yml`、`messages.yml`、`mysql.yml` 全部带中文注释。
 
-## 构建
+## 配置迁移与构建
+
+配置模板当前为 `config-version: 2`。插件启动时会自动把 v1 的已知小驼峰键迁移为短横线键，并保留注释和未知键。`config-version` 高于插件支持版本时拒绝启动。
 
 工作区 Lib 已安装到 `.m2repo` 后执行：
 
@@ -55,7 +58,7 @@ target\MoBoxGame-VIP.jar
    - `moboxgame.vip.joinfull`（需要满房加入的等级）
 4. 修改 `plugins\MoBoxGame-VIP\mysql.yml` 的数据库连接。
 5. 启动服务器，插件默认自动创建 `mg_player_profile`、`mg_vip_daily_reward`、`mg_vip_audit_log`。
-6. 生产环境建议关闭 `autoCreateTables`，由 DBA 执行 `moboxgame/vip/schema.sql`。
+6. 生产环境建议关闭 `auto-create-tables`，由 DBA 执行 `moboxgame/vip/schema.sql`。
 
 数据库密码不要提交到 Git；生产环境请使用独立最小权限账号。
 
@@ -69,8 +72,8 @@ target\MoBoxGame-VIP.jar
 | `moboxgame.vip.gold` | 黄金 VIP 推荐节点 | false |
 | `moboxgame.vip.priority` | VIP 优先队列 | false |
 | `moboxgame.vip.joinfull` | 满房加入 | false |
-| `moboxgame.admin.vip` | `/vipadmin` 管理 | op |
-| `moboxgame.vip.admin` | 管理权限兼容节点 | op |
+| `moboxgame.vip.admin` | `/vipadmin` 管理主节点 | op |
+| `moboxgame.admin.vip` | 过渡兼容别名 | false |
 
 ## 公共 API
 
@@ -106,5 +109,5 @@ API 只读取内存缓存，不要求调用方在主线程查询 MySQL。写操�
 ## GitHub Actions 自动构建
 
 - push / pull request：自动执行 Maven 构建和测试。
-- 推送 * 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
+- 推送 `v*` 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
 

@@ -5,7 +5,8 @@
 # LuckPerms 组本身需要在 LuckPerms 中提前创建
 
 # 配置结构版本号
-configVersion: 1
+# 当前版本为 2；插件会将 v1 已知小驼峰键迁移为短横线键
+config-version: 2
 
 levels:
   # 等级 1：青铜 VIP
@@ -14,7 +15,7 @@ levels:
     key: "bronze"
 
     # 展示名称，支持 & 颜色代码
-    displayName: "&6青铜会员"
+    display-name: "&6青铜会员"
 
     # 玩家有效时切换到该 LuckPerms 组
     # 该组建议授予 moboxgame.vip.bronze 和 moboxgame.vip.priority
@@ -24,14 +25,14 @@ levels:
     multiplier: 1.10
 
     # 优先队列优先级，数值越大越优先；0 表示普通优先级
-    queuePriority: 10
+    queue-priority: 10
 
     # 推荐权限节点，只用于文档和运营检查
     permission: "moboxgame.vip.bronze"
 
     # 是否直接允许满房加入
     # 代理层仍会检查 moboxgame.vip.joinfull，请同步授予该权限
-    joinFull: false
+    join-full: false
 
     # 每日奖励
     daily:
@@ -50,12 +51,12 @@ levels:
   # 等级 2：白银 VIP
   2:
     key: "silver"
-    displayName: "&f白银会员"
+    display-name: "&f白银会员"
     group: "vip_silver"
     multiplier: 1.25
-    queuePriority: 20
+    queue-priority: 20
     permission: "moboxgame.vip.silver"
-    joinFull: true
+    join-full: true
     daily:
       key: "silver_daily"
       commands:
@@ -67,12 +68,12 @@ levels:
   # 等级 3：黄金 VIP
   3:
     key: "gold"
-    displayName: "&e黄金会员"
+    display-name: "&e黄金会员"
     group: "vip_gold"
     multiplier: 1.50
-    queuePriority: 30
+    queue-priority: 30
     permission: "moboxgame.vip.gold"
-    joinFull: true
+    join-full: true
     daily:
       key: "gold_daily"
       commands:

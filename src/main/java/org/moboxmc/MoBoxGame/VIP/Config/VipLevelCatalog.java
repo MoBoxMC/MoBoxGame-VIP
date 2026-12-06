@@ -3,6 +3,7 @@ package org.moboxmc.MoBoxGame.VIP.Config;
 import org.moboxmc.MoBoxGame.Lib.Config.Config;
 import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
+import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,12 +51,12 @@ public final class VipLevelCatalog {
             }
             Config section = new MapConfig(toStringMap((Map<?,?>) entry.getValue()));
             String key = section.getString("key","level_" + levelNumber).trim();
-            String displayName = section.getString("displayName","VIP " + levelNumber);
+            String displayName = section.getString("display-name","VIP " + levelNumber);
             String group = section.getString("group","vip_" + key).trim();
             double multiplier = parseDouble(section.get("multiplier"),1.0D);
-            int priority = section.getInt("queuePriority",levelNumber * 10);
-            String permission = section.getString("permission","moboxgame.vip." + key).trim();
-            boolean joinFull = section.getBoolean("joinFull",false);
+            int priority = section.getInt("queue-priority",levelNumber * 10);
+            String permission = section.getString("permission",PermissionNodes.vipLevel(key)).trim();
+            boolean joinFull = section.getBoolean("join-full",false);
             if (key.isEmpty() || group.isEmpty()) {
                 throw new IllegalArgumentException("vip.yml 等级 " + levelNumber + " 的 key/group 不能为空");
             }

@@ -10,17 +10,19 @@ import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Spigot.SpigotPlatformAdapter;
 import org.moboxmc.MoBoxGame.VIP.API.VipApi;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.Command.VipAdminCommand;
 import org.moboxmc.MoBoxGame.VIP.Command.VipCommand;
 import org.moboxmc.MoBoxGame.VIP.Config.DatabaseSettings;
+import org.moboxmc.MoBoxGame.VIP.Config.VipConfigMigration;
 import org.moboxmc.MoBoxGame.VIP.Config.VipLevelCatalog;
 import org.moboxmc.MoBoxGame.VIP.Config.VipSettings;
 import org.moboxmc.MoBoxGame.VIP.Database.MySqlVipRepository;
+import org.moboxmc.MoBoxGame.VIP.Integration.LuckPermsSync;
 import org.moboxmc.MoBoxGame.VIP.Listener.PlayerJoinListener;
-import org.moboxmc.MoBoxGame.VIP.LuckPerms.LuckPermsSync;
 import org.moboxmc.MoBoxGame.VIP.Service.VipServiceImpl;
 import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
 import org.yaml.snakeyaml.Yaml;
@@ -39,7 +41,9 @@ public final class MoBoxGameVIP extends JavaPlugin {
     private YamlConfigService configService;
     private YamlConfig vipConfig;
     private YamlConfig mysqlConfig;
+    private SpigotPlatformAdapter platform;
     private MoBoxGameLib lib;
+    private LibLogger logger;
     private MessageService messages;
     private VipSettings settings;
     private DatabaseSettings databaseSettings;
@@ -59,11 +63,15 @@ public final class MoBoxGameVIP extends JavaPlugin {
             initializeStorage();
             initializeService();
             registerCommandsAndEvents();
-            getLogger().info("MoBoxGame-VIP " + getDescription().getVersion()
+            logger.info("MoBoxGame-VIP " + getDescription().getVersion()
                     + " 已启用，等级数 " + levelCatalog.getLevels().size()
                     + "，数据库表前缀 " + databaseSettings.getTablePrefix());
         } catch (Exception e) {
-            getLogger().log(Level.SEVERE,"MoBoxGame-VIP 启动失败",e);
+            if (logger != null) {
+                logger.error("MoBoxGame-VIP 启动失败",e);
+            } else {
+                getLogger().log(Level.SEVERE,"MoBoxGame-VIP 启动失败",e);
+            }
             getServer().getPluginManager().disablePlugin(this);
         }
     }
@@ -74,36 +82,54 @@ public final class MoBoxGameVIP extends JavaPlugin {
         }
         configService = new YamlConfigService(getDataFolder().toPath(),
                 "moboxgame/vip/config.yml","moboxgame/vip/messages.yml");
+        Path configPath = configService.getDataDirectory().resolve("config.yml");
+        if (VipConfigMigration.migrate(configPath)) {
+            getLogger().info("已将 config.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
+        configService.reload();
+        VipConfigMigration.requireCurrent(configService.getConfig(),"config.yml");
         this.settings = VipSettings.fromConfig(configService.getConfig());
+
         Path vipPath = resolveDataFile(settings.getVipFile(),"vip.yml");
         Path mysqlPath = resolveDataFile(settings.getMysqlFile(),"mysql.yml");
         ConfigTemplate.copyIfMissing(vipPath,"moboxgame/vip/vip.yml");
         ConfigTemplate.copyIfMissing(mysqlPath,"moboxgame/vip/mysql.yml");
+        if (VipConfigMigration.migrate(vipPath)) {
+            getLogger().info("已将 vip.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
+        if (VipConfigMigration.migrate(mysqlPath)) {
+            getLogger().info("已将 mysql.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
         this.vipConfig = new YamlConfig(vipPath,new Yaml(new SafeConstructor()));
         this.mysqlConfig = new YamlConfig(mysqlPath,new Yaml(new SafeConstructor()));
+        VipConfigMigration.requireCurrent(vipConfig,"vip.yml");
+        VipConfigMigration.requireCurrent(mysqlConfig,"mysql.yml");
         this.levelCatalog = VipLevelCatalog.fromConfig(vipConfig);
         this.databaseSettings = DatabaseSettings.fromConfig(mysqlConfig);
         this.zoneId = TimeFormats.parseZone(settings.getDailyRewardTimeZone());
     }
-
     private void initializeCore() {
-        String serverId = configService.getConfig().getString("serverId","vip-01");
-        SpigotPlatformAdapter platform = new SpigotPlatformAdapter(this,serverId);
+        String serverId = configService.getConfig().getString("server-id","vip-01");
+        this.platform = new SpigotPlatformAdapter(this,serverId);
         this.lib = new MoBoxGameLib(platform,configService);
         this.lib.start();
+        this.logger = platform.getLogger();
         this.messages = lib.getMessages();
         this.luckPermsSync = null;
         boolean available = false;
         if (settings.isLuckPermsEnabled()) {
             if (getServer().getPluginManager().getPlugin("LuckPerms") != null) {
-                this.luckPermsSync = new LuckPermsSync(this);
+                this.luckPermsSync = new LuckPermsSync(logger);
                 available = luckPermsSync.initialize(levelCatalog.getManagedGroups());
             }
             if (!available) {
                 if (settings.isLuckPermsFailOnMissing()) {
                     throw new IllegalStateException("LuckPerms 不可用，VIP 组同步无法启动");
                 }
-                getLogger().warning("LuckPerms 不可用，插件将只维护 MySQL VIP 数据");
+                logger.warn("LuckPerms 不可用，插件将只维护 MySQL VIP 数据");
             } else {
                 checkLuckPermsGroups();
             }
@@ -113,19 +139,20 @@ public final class MoBoxGameVIP extends JavaPlugin {
     private void initializeStorage() throws Exception {
         this.repository = new MySqlVipRepository(databaseSettings);
         this.repository.initialize();
-        getLogger().info("MySQL VIP 存储已连接：" + databaseSettings.getHost()
+        logger.info("MySQL VIP 存储已连接：" + databaseSettings.getHost()
                 + ":" + databaseSettings.getPort() + "/" + databaseSettings.getDatabase());
     }
 
     private void initializeService() {
-        this.service = new VipServiceImpl(this,repository,luckPermsSync,messages,settings,levelCatalog);
+        this.service = new VipServiceImpl(this,repository,luckPermsSync,messages,
+                settings,levelCatalog,logger);
         this.service.start();
         getServer().getServicesManager().register(VipApi.class,service,this,ServicePriority.Normal);
     }
 
     private void registerCommandsAndEvents() {
-        VipCommand vipCommand = new VipCommand(this,service,messages);
-        VipAdminCommand adminCommand = new VipAdminCommand(this,service,messages);
+        VipCommand vipCommand = new VipCommand(this,service,messages,logger);
+        VipAdminCommand adminCommand = new VipAdminCommand(this,service,messages,logger);
         PluginCommand vip = getCommand("vip");
         if (vip != null) {
             vip.setExecutor(vipCommand);
@@ -137,22 +164,39 @@ public final class MoBoxGameVIP extends JavaPlugin {
             vipAdmin.setTabCompleter(adminCommand);
         }
         getServer().getPluginManager().registerEvents(
-                new PlayerJoinListener(this,service,messages),this);
+                new PlayerJoinListener(this,service,messages,logger),this);
     }
 
     /**
      * 热重载等级、消息和安全项。MySQL 连接参数只在下次重启生效。
      */
     public boolean reloadPluginConfig() {
-        Config rawConfig = configService.getConfig();
+        Path configPath = configService.getDataDirectory().resolve("config.yml");
+        if (VipConfigMigration.migrate(configPath)) {
+            logger.info("已将 config.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
         lib.reload();
+        Config rawConfig = configService.getConfig();
+        VipConfigMigration.requireCurrent(rawConfig,"config.yml");
         VipSettings newSettings = VipSettings.fromConfig(rawConfig);
+
         Path vipPath = resolveDataFile(newSettings.getVipFile(),"vip.yml");
         Path mysqlPath = resolveDataFile(newSettings.getMysqlFile(),"mysql.yml");
         ConfigTemplate.copyIfMissing(vipPath,"moboxgame/vip/vip.yml");
         ConfigTemplate.copyIfMissing(mysqlPath,"moboxgame/vip/mysql.yml");
+        if (VipConfigMigration.migrate(vipPath)) {
+            logger.info("已将 vip.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
+        if (VipConfigMigration.migrate(mysqlPath)) {
+            logger.info("已将 mysql.yml 迁移到配置版本 "
+                    + VipConfigMigration.CURRENT_CONFIG_VERSION);
+        }
         YamlConfig newVipConfig = new YamlConfig(vipPath,new Yaml(new SafeConstructor()));
         YamlConfig newMysqlConfig = new YamlConfig(mysqlPath,new Yaml(new SafeConstructor()));
+        VipConfigMigration.requireCurrent(newVipConfig,"vip.yml");
+        VipConfigMigration.requireCurrent(newMysqlConfig,"mysql.yml");
         VipLevelCatalog newCatalog = VipLevelCatalog.fromConfig(newVipConfig);
         DatabaseSettings newDatabaseSettings = DatabaseSettings.fromConfig(newMysqlConfig);
         boolean databaseChanged = !databaseSettings.connectionFingerprint()
@@ -175,8 +219,9 @@ public final class MoBoxGameVIP extends JavaPlugin {
 
     private void checkLuckPermsGroups() {
         for (VipLevel level : levelCatalog.asList()) {
-            if (luckPermsSync != null && luckPermsSync.isAvailable() && !luckPermsSync.groupExists(level.getGroup())) {
-                getLogger().warning("LuckPerms 组不存在，请先创建：" + level.getGroup());
+            if (luckPermsSync != null && luckPermsSync.isAvailable()
+                    && !luckPermsSync.groupExists(level.getGroup())) {
+                logger.warn("LuckPerms 组不存在，请先创建：" + level.getGroup());
             }
         }
     }
@@ -213,7 +258,11 @@ public final class MoBoxGameVIP extends JavaPlugin {
         if (service != null) {
             getServer().getServicesManager().unregister(VipApi.class,service);
         }
-        getLogger().info("MoBoxGame-VIP 已停止");
+        if (logger != null) {
+            logger.info("MoBoxGame-VIP 已停止");
+        } else {
+            getLogger().info("MoBoxGame-VIP 已停止");
+        }
     }
 
     public VipSettings getSettings() {

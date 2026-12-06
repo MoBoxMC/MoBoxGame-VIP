@@ -6,12 +6,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Util.TimeUtil;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardCode;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardResult;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
 import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
+import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 import org.moboxmc.MoBoxGame.VIP.Service.VipServiceImpl;
 import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
 
@@ -29,11 +31,13 @@ public final class VipCommand implements CommandExecutor, TabCompleter {
     private final MoBoxGameVIP plugin;
     private final VipServiceImpl service;
     private final MessageService messages;
+    private final LibLogger logger;
 
-    public VipCommand(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages) {
+    public VipCommand(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages, LibLogger logger) {
         this.plugin = plugin;
         this.service = service;
         this.messages = messages;
+        this.logger = logger;
     }
 
     @Override
@@ -43,7 +47,7 @@ public final class VipCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         Player player = (Player) sender;
-        if (!player.hasPermission("moboxgame.vip.use")) {
+        if (!player.hasPermission(PermissionNodes.VIP_USE)) {
             player.sendMessage(messages.getWithPrefix("general.no-permission"));
             return true;
         }
@@ -71,8 +75,7 @@ public final class VipCommand implements CommandExecutor, TabCompleter {
                         @Override
                         public void accept(VipStatus status, Throwable throwable) {
                             if (throwable != null) {
-                                plugin.getLogger().warning("读取玩家 VIP 状态失败：" + player.getName()
-                                        + "，原因 " + throwable.getMessage());
+                                logger.error("读取玩家 VIP 状态失败：" + player.getName(),throwable);
                                 sendSync(player,messages.getWithPrefix("general.internal-error"));
                                 return;
                             }
@@ -138,8 +141,7 @@ public final class VipCommand implements CommandExecutor, TabCompleter {
             @Override
             public void accept(VipDailyRewardResult result, Throwable throwable) {
                 if (throwable != null) {
-                    plugin.getLogger().warning("领取每日奖励异常：" + player.getName()
-                            + "，原因 " + throwable.getMessage());
+                    logger.error("领取每日奖励异常：" + player.getName(),throwable);
                     sendSync(player,messages.getWithPrefix("general.database-error"));
                     return;
                 }

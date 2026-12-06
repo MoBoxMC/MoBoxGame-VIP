@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.VIP.LuckPerms;
+package org.moboxmc.MoBoxGame.VIP.Integration;
 
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.LuckPermsProvider;
@@ -8,8 +8,7 @@ import net.luckperms.api.model.user.UserManager;
 import net.luckperms.api.node.Node;
 import net.luckperms.api.node.NodeType;
 import net.luckperms.api.node.types.InheritanceNode;
-import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 
 import java.util.Locale;
 import java.util.Optional;
@@ -27,24 +26,22 @@ import java.util.function.Predicate;
  * LuckPerms 数据库表。</p>
  */
 public final class LuckPermsSync {
-    private final Plugin plugin;
+    private final LibLogger logger;
     private volatile LuckPerms luckPerms;
     private volatile Set<String> managedGroups;
 
-    public LuckPermsSync(Plugin plugin) {
-        this.plugin = plugin;
+    public LuckPermsSync(LibLogger logger) {
+        this.logger = logger;
     }
 
     public boolean initialize(Set<String> groups) {
         this.managedGroups = groups;
-        if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
-            return false;
-        }
         try {
             this.luckPerms = LuckPermsProvider.get();
             return this.luckPerms != null;
         } catch (RuntimeException e) {
             this.luckPerms = null;
+            logger.error("LuckPerms API 初始化失败",e);
             return false;
         }
     }
@@ -92,13 +89,13 @@ public final class LuckPermsSync {
 
                 if (!normalizedTarget.equalsIgnoreCase("default")) {
                     if (api.getGroupManager().getGroup(normalizedTarget) == null) {
-                        plugin.getLogger().warning("LuckPerms 目标组不存在，仍会写入组节点：" + normalizedTarget);
+                        logger.warn("LuckPerms 目标组不存在，仍会写入组节点：" + normalizedTarget);
                     }
                     DataMutateResult addResult = user.data().add(
                             InheritanceNode.builder(normalizedTarget).build());
                     if (addResult != DataMutateResult.SUCCESS
                             && addResult != DataMutateResult.FAIL_ALREADY_HAS) {
-                        plugin.getLogger().warning("LuckPerms 添加组节点未成功："
+                        logger.warn("LuckPerms 添加组节点未成功："
                                 + uuid + " -> " + normalizedTarget + "，结果 " + addResult.name());
                     }
                 }
@@ -113,8 +110,8 @@ public final class LuckPermsSync {
                         callback.onComplete(true,"");
                     }
                 } else {
-                    plugin.getLogger().warning("LuckPerms 同步失败：玩家 " + uuid
-                            + "，目标组 " + normalizedTarget + "，原因 " + throwable.getMessage());
+                    logger.error("LuckPerms 同步失败：玩家 " + uuid
+                            + "，目标组 " + normalizedTarget,throwable);
                     if (callback != null) {
                         callback.onComplete(false,throwable.getMessage());
                     }
