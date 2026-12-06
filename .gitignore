@@ -1,0 +1,28 @@
+# Java / Maven
+target/
+build/
+out/
+*.class
+*.jar
+*.war
+!libs/*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and local environment
+*.log
+logs/
+.env
+*.local
