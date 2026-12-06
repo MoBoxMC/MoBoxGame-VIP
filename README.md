@@ -11,6 +11,7 @@ MoBoxGame Spigot VIP 数据、LuckPerms 组同步、加成倍率、满房加入�
 - 依赖共享 `MoBoxGame-Lib` Spigot 插件
 - `MoBoxGame-Lib-Spigot`、Spigot API 和 LuckPerms API 均为 provided，不进入 VIP JAR
 - VIP JAR 只额外打包 MySQL Connector/J
+- VIP 不直接依赖或打包 SnakeYAML，统一使用 Lib 的 `YamlConfig(path)` / `YamlConfigService`
 
 ## 已实现功能
 
@@ -53,6 +54,7 @@ target\MoBoxGame-VIP.jar
 - `plugin.yml` 声明 `depend: [MoBoxGame-Lib]`
 - MySQL 驱动存在
 - Spigot/LuckPerms API 未被打包
+- `org/yaml/snakeyaml/**` 未进入 VIP JAR
 
 ## 部署
 

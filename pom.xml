@@ -46,6 +46,13 @@
             <artifactId>MoBoxGame-Lib-Spigot</artifactId>
             <version>${moboxgame.lib.version}</version>
             <scope>provided</scope>
+            <exclusions>
+                <!-- SnakeYAML 已由共享 Lib 内部重定位，业务插件不得直接依赖原包。 -->
+                <exclusion>
+                    <groupId>org.yaml</groupId>
+                    <artifactId>snakeyaml</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- 1.8.8 服务端 API，仅编译期使用。 -->
@@ -58,6 +65,10 @@
                 <exclusion>
                     <groupId>net.md-5</groupId>
                     <artifactId>bungeecord-chat</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.yaml</groupId>
+                    <artifactId>snakeyaml</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

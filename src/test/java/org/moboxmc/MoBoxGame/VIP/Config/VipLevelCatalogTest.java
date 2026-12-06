@@ -1,26 +1,35 @@
 package org.moboxmc.MoBoxGame.VIP.Config;
 
+import org.junit.Rule;
 import org.junit.Test;
-import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
+import org.junit.rules.TemporaryFolder;
+import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.InputStream;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class VipLevelCatalogTest {
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
     @Test
-    public void parsesBundledLevelFile() {
+    public void parsesBundledLevelFile() throws Exception {
+        Path configPath = temporaryFolder.newFile("vip.yml").toPath();
         InputStream input = getClass().getClassLoader().getResourceAsStream("moboxgame/vip/vip.yml");
         assertNotNull(input);
-        Map<?,?> raw = (Map<?,?>) new Yaml(new SafeConstructor()).load(input);
-        VipLevelCatalog catalog = VipLevelCatalog.fromConfig(new MapConfig(toStringMap(raw)));
+        try {
+            Files.copy(input,configPath,StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            input.close();
+        }
+        VipLevelCatalog catalog = VipLevelCatalog.fromConfig(new YamlConfig(configPath));
 
         assertEquals(3,catalog.getLevels().size());
         assertTrue(catalog.getManagedGroups().contains("vip_bronze"));
@@ -31,17 +40,5 @@ public class VipLevelCatalogTest {
         assertEquals(1.10D,bronze.getMultiplier(),0.0001D);
         assertEquals(1,bronze.getDailyRewardCommands().size());
         assertTrue(catalog.get(3).isJoinFull());
-    }
-
-    private Map<String,Object> toStringMap(Map<?,?> source) {
-        Map<String,Object> result = new LinkedHashMap<String,Object>();
-        for (Map.Entry<?,?> entry : source.entrySet()) {
-            Object value = entry.getValue();
-            if (value instanceof Map) {
-                value = toStringMap((Map<?,?>) value);
-            }
-            result.put(String.valueOf(entry.getKey()),value);
-        }
-        return result;
     }
 }

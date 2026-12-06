@@ -44,6 +44,14 @@ jobs:
             echo 'VIP must obtain LibApi through ServicesManager' >&2
             exit 1
           fi
+          if grep -R -E 'org\.yaml\.snakeyaml|new Yaml\(|SafeConstructor' src/main/java; then
+            echo 'VIP must use YamlConfig(path) or YamlConfigService' >&2
+            exit 1
+          fi
+          if jar tf target/MoBoxGame-VIP.jar | grep -q '^org/yaml/snakeyaml/'; then
+            echo 'VIP JAR must not bundle SnakeYAML' >&2
+            exit 1
+          fi
           unzip -p target/MoBoxGame-VIP.jar plugin.yml | grep -q '^depend:.*MoBoxGame-Lib'
           jar tf target/MoBoxGame-VIP.jar | grep -q '^com/mysql/jdbc/Driver.class$'
           if jar tf target/MoBoxGame-VIP.jar | grep -Eq '^(net/luckperms/api/LuckPerms|org/bukkit/Bukkit).class$'; then

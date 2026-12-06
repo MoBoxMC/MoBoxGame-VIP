@@ -9,8 +9,6 @@ import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Message.YamlMessageService;
 import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -36,8 +34,8 @@ public class VipConfigBootstrapTest {
         assertTrue(ConfigTemplate.copyIfMissing(vipPath,"moboxgame/vip/vip.yml"));
         assertTrue(ConfigTemplate.copyIfMissing(mysqlPath,"moboxgame/vip/mysql.yml"));
 
-        YamlConfig vipConfig = new YamlConfig(vipPath,new Yaml(new SafeConstructor()));
-        YamlConfig mysqlConfig = new YamlConfig(mysqlPath,new Yaml(new SafeConstructor()));
+        YamlConfig vipConfig = new YamlConfig(vipPath);
+        YamlConfig mysqlConfig = new YamlConfig(mysqlPath);
         VipLevelCatalog catalog = VipLevelCatalog.fromConfig(vipConfig);
         DatabaseSettings database = DatabaseSettings.fromConfig(mysqlConfig);
 

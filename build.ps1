@@ -34,6 +34,11 @@ try {
     if ($badSource) {
         throw "VIP 必须通过 ServicesManager 获取 LibApi，不能 new MoBoxGameLib"
     }
+    $badYamlSource = Get-ChildItem -LiteralPath (Join-Path $root "src\main\java") -Recurse -File -Filter *.java |
+        Select-String -Pattern "org\.yaml\.snakeyaml|new Yaml\(|SafeConstructor"
+    if ($badYamlSource) {
+        throw "VIP 不得直接依赖 SnakeYAML，请使用 new YamlConfig(path) 或 YamlConfigService"
+    }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($jar)
@@ -43,6 +48,12 @@ try {
         } | Select-Object -First 1
         if ($libEntry) {
             throw "VIP JAR 不得包含共享 Lib 类：$($libEntry.FullName)"
+        }
+        $yamlEntry = $zip.Entries | Where-Object {
+            $_.FullName.StartsWith("org/yaml/snakeyaml/")
+        } | Select-Object -First 1
+        if ($yamlEntry) {
+            throw "VIP JAR 不得包含 SnakeYAML 类：$($yamlEntry.FullName)"
         }
         $pluginEntry = $zip.GetEntry("plugin.yml")
         if (-not $pluginEntry) {
@@ -68,7 +79,7 @@ try {
     }
 
     Write-Host "构建完成：target/MoBoxGame-VIP.jar"
-    Write-Host "JAR 检查通过：未打包 Lib/Spigot/LuckPerms，MySQL 驱动存在，依赖声明正确"
+    Write-Host "JAR 检查通过：未打包 Lib/SnakeYAML/Spigot/LuckPerms，MySQL 驱动存在，依赖声明正确"
 } finally {
     Pop-Location
 }

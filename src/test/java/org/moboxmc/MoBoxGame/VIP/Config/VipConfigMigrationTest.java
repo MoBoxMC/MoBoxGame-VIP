@@ -4,8 +4,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -47,7 +45,7 @@ public class VipConfigMigrationTest {
         assertTrue(migrated.contains("  admin: \"moboxgame.vip.admin\""));
         assertTrue(migrated.contains("unknownCustomKey: \"keep\""));
 
-        YamlConfig config = new YamlConfig(file,new Yaml(new SafeConstructor()));
+        YamlConfig config = new YamlConfig(file);
         VipConfigMigration.requireCurrent(config,"config.yml");
         assertEquals(2,config.getInt("config-version",-1));
     }

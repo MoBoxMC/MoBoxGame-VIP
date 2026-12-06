@@ -26,8 +26,6 @@ import org.moboxmc.MoBoxGame.VIP.Integration.LuckPermsSync;
 import org.moboxmc.MoBoxGame.VIP.Listener.PlayerJoinListener;
 import org.moboxmc.MoBoxGame.VIP.Service.VipServiceImpl;
 import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -103,8 +101,8 @@ public final class MoBoxGameVIP extends JavaPlugin {
             getLogger().info("已将 mysql.yml 迁移到配置版本 "
                     + VipConfigMigration.CURRENT_CONFIG_VERSION);
         }
-        this.vipConfig = new YamlConfig(vipPath,new Yaml(new SafeConstructor()));
-        this.mysqlConfig = new YamlConfig(mysqlPath,new Yaml(new SafeConstructor()));
+        this.vipConfig = new YamlConfig(vipPath);
+        this.mysqlConfig = new YamlConfig(mysqlPath);
         VipConfigMigration.requireCurrent(vipConfig,"vip.yml");
         VipConfigMigration.requireCurrent(mysqlConfig,"mysql.yml");
         this.levelCatalog = VipLevelCatalog.fromConfig(vipConfig);
@@ -195,8 +193,8 @@ public final class MoBoxGameVIP extends JavaPlugin {
             logger.info("已将 mysql.yml 迁移到配置版本 "
                     + VipConfigMigration.CURRENT_CONFIG_VERSION);
         }
-        YamlConfig newVipConfig = new YamlConfig(vipPath,new Yaml(new SafeConstructor()));
-        YamlConfig newMysqlConfig = new YamlConfig(mysqlPath,new Yaml(new SafeConstructor()));
+        YamlConfig newVipConfig = new YamlConfig(vipPath);
+        YamlConfig newMysqlConfig = new YamlConfig(mysqlPath);
         VipConfigMigration.requireCurrent(newVipConfig,"vip.yml");
         VipConfigMigration.requireCurrent(newMysqlConfig,"mysql.yml");
         VipLevelCatalog newCatalog = VipLevelCatalog.fromConfig(newVipConfig);
