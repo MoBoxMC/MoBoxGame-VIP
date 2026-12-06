@@ -6,13 +6,18 @@ import org.junit.rules.TemporaryFolder;
 import org.moboxmc.MoBoxGame.Lib.Config.ConfigTemplate;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Message.YamlMessageService;
 import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
+import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.Scanner;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class VipConfigBootstrapTest {
@@ -40,12 +45,28 @@ public class VipConfigBootstrapTest {
         VipConfigMigration.requireCurrent(vipConfig,"vip.yml");
         VipConfigMigration.requireCurrent(mysqlConfig,"mysql.yml");
         assertEquals(2,service.getConfig().getInt("config-version",-1));
-        assertEquals("vip-01",service.getConfig().getString("server-id",""));
+
         assertEquals(PermissionNodes.VIP_ADMIN,
                 service.getConfig().getString("permissions.admin",""));
         assertEquals(3,catalog.getLevels().size());
         assertEquals("moboxgame",database.getDatabase());
         assertEquals("mg_",database.getTablePrefix());
-        assertTrue(service.getMessages().contains("vip.status.header"));
+
+        MessageService messages = new YamlMessageService(service.getMessages());
+        assertTrue(messages.contains("vip.status.header"));
+        assertEquals("&b[MoBoxGame] &r",messages.raw("prefix"));
+        assertPluginDependsOnSharedLib();
+    }
+
+    private void assertPluginDependsOnSharedLib() {
+        InputStream input = getClass().getClassLoader().getResourceAsStream("plugin.yml");
+        assertNotNull(input);
+        Scanner scanner = new Scanner(input,"UTF-8").useDelimiter("\\A");
+        try {
+            String descriptor = scanner.hasNext() ? scanner.next() : "";
+            assertTrue(descriptor.contains("depend: [MoBoxGame-Lib]"));
+        } finally {
+            scanner.close();
+        }
     }
 }

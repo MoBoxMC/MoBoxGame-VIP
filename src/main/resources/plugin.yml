@@ -4,6 +4,7 @@ version: 0.1.0
 description: MoBoxGame Spigot VIP 数据、每日奖励与 LuckPerms 同步插件
 author: MoBoxMC
 website: https://github.com/MoBoxMC/MoBoxGame-VIP
+depend: [MoBoxGame-Lib]
 softdepend: [LuckPerms]
 commands:
   vip:

@@ -8,10 +8,9 @@ MoBoxGame Spigot VIP 数据、LuckPerms 组同步、加成倍率、满房加入�
 - Java 8 字节码
 - MySQL 持久化，不使用 Redis
 - LuckPerms 5.x API，不直接读写 LuckPerms 数据表
-- 依赖工作区 `MoBoxGame-Lib` 的公共配置、消息和 Spigot 适配层
-
-构建时会将 `MoBoxGame-Lib-Core`、`MoBoxGame-Lib-Spigot` 与 MySQL Connector/J 打入插件 JAR；
-Spigot API 和 LuckPerms API 保持 provided，不重复打包。
+- 依赖共享 `MoBoxGame-Lib` Spigot 插件
+- `MoBoxGame-Lib-Spigot`、Spigot API 和 LuckPerms API 均为 provided，不进入 VIP JAR
+- VIP JAR 只额外打包 MySQL Connector/J
 
 ## 已实现功能
 
@@ -48,17 +47,25 @@ Spigot API 和 LuckPerms API 保持 provided，不重复打包。
 target\MoBoxGame-VIP.jar
 ```
 
+构建脚本和 CI 会检查：
+
+- VIP JAR 不包含 `org/moboxmc/MoBoxGame/Lib/**`
+- `plugin.yml` 声明 `depend: [MoBoxGame-Lib]`
+- MySQL 驱动存在
+- Spigot/LuckPerms API 未被打包
+
 ## 部署
 
-1. 将 `target\MoBoxGame-VIP.jar` 放入 Spigot `plugins` 目录。
-2. 安装 LuckPerms，并在 LuckPerms 中创建 `vip_bronze`、`vip_silver`、`vip_gold` 组。
-3. 给 VIP 组按需授予：
+1. 将共享 `MoBoxGame-Lib-Spigot-*.jar` 放入 Spigot `plugins` 目录。
+2. 将 `target\MoBoxGame-VIP.jar` 放入同一个 Spigot `plugins` 目录。
+3. 安装 LuckPerms，并在 LuckPerms 中创建 `vip_bronze`、`vip_silver`、`vip_gold` 组。
+4. 给 VIP 组按需授予：
    - `moboxgame.vip.bronze` / `moboxgame.vip.silver` / `moboxgame.vip.gold`
    - `moboxgame.vip.priority`
    - `moboxgame.vip.joinfull`（需要满房加入的等级）
-4. 修改 `plugins\MoBoxGame-VIP\mysql.yml` 的数据库连接。
-5. 启动服务器，插件默认自动创建 `mg_player_profile`、`mg_vip_daily_reward`、`mg_vip_audit_log`。
-6. 生产环境建议关闭 `auto-create-tables`，由 DBA 执行 `moboxgame/vip/schema.sql`。
+5. 修改 `plugins\MoBoxGame-VIP\mysql.yml` 的数据库连接。
+6. 启动服务器，插件默认自动创建 `mg_player_profile`、`mg_vip_daily_reward`、`mg_vip_audit_log`。
+7. 生产环境建议关闭 `auto-create-tables`，由 DBA 执行 `moboxgame/vip/schema.sql`。
 
 数据库密码不要提交到 Git；生产环境请使用独立最小权限账号。
 
@@ -101,6 +108,8 @@ Maven 构建可依赖：
 ```
 
 API 只读取内存缓存，不要求调用方在主线程查询 MySQL。写操作返回 `CompletableFuture`。
+
+VIP 在 `plugin.yml` 中声明 `depend: [MoBoxGame-Lib]`，启动时通过 Bukkit `ServicesManager` 获取共享 `LibApi`，不会自行创建 Lib 实例，也不会在停用时停止共享 Lib。
 
 ## 文档
 

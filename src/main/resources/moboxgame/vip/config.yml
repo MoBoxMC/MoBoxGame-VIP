@@ -6,14 +6,6 @@
 # 当前版本为 2；插件会将 v1 已知小驼峰键迁移为短横线键
 config-version: 2
 
-# 当前 Spigot 实例 ID
-# 用于 Lib 日志和协议消息来源标识
-server-id: "vip-01"
-
-# 是否启用 Lib 调试日志
-# 生产环境建议保持 false
-debug: false
-
 # 消息文件，相对于插件数据目录
 # 修改后需要重启插件
 messages:
@@ -29,11 +21,7 @@ storage:
 levels:
   file: "vip.yml"
 
-# 跨服消息协议
-# VIP 插件当前不主动发送跨服消息，但复用 Lib 时会读取该配置
-protocol:
-  version: 1
-  channel: "moboxgame:network"
+# 共享 Lib 的 server-id 与消息协议在 plugins/MoBoxGame-Lib/config.yml 中维护
 
 # LuckPerms 同步
 luckperms:

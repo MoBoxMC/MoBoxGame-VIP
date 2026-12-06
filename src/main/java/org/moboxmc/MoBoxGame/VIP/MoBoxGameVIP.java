@@ -1,5 +1,6 @@
 package org.moboxmc.MoBoxGame.VIP;
 
+import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -8,10 +9,10 @@ import org.moboxmc.MoBoxGame.Lib.Config.ConfigException;
 import org.moboxmc.MoBoxGame.Lib.Config.ConfigTemplate;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Message.YamlMessageService;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
-import org.moboxmc.MoBoxGame.Lib.Spigot.SpigotPlatformAdapter;
 import org.moboxmc.MoBoxGame.VIP.API.VipApi;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.Command.VipAdminCommand;
@@ -41,8 +42,7 @@ public final class MoBoxGameVIP extends JavaPlugin {
     private YamlConfigService configService;
     private YamlConfig vipConfig;
     private YamlConfig mysqlConfig;
-    private SpigotPlatformAdapter platform;
-    private MoBoxGameLib lib;
+    private LibApi libApi;
     private LibLogger logger;
     private MessageService messages;
     private VipSettings settings;
@@ -111,13 +111,14 @@ public final class MoBoxGameVIP extends JavaPlugin {
         this.databaseSettings = DatabaseSettings.fromConfig(mysqlConfig);
         this.zoneId = TimeFormats.parseZone(settings.getDailyRewardTimeZone());
     }
+
     private void initializeCore() {
-        String serverId = configService.getConfig().getString("server-id","vip-01");
-        this.platform = new SpigotPlatformAdapter(this,serverId);
-        this.lib = new MoBoxGameLib(platform,configService);
-        this.lib.start();
-        this.logger = platform.getLogger();
-        this.messages = lib.getMessages();
+        this.libApi = Bukkit.getServicesManager().load(LibApi.class);
+        if (this.libApi == null) {
+            throw new IllegalStateException("MoBoxGame-Lib 未加载或 LibApi 未注册");
+        }
+        this.logger = libApi.getPlatform().getLogger();
+        this.messages = new YamlMessageService(configService.getMessages());
         this.luckPermsSync = null;
         boolean available = false;
         if (settings.isLuckPermsEnabled()) {
@@ -176,7 +177,8 @@ public final class MoBoxGameVIP extends JavaPlugin {
             logger.info("已将 config.yml 迁移到配置版本 "
                     + VipConfigMigration.CURRENT_CONFIG_VERSION);
         }
-        lib.reload();
+        configService.reload();
+        messages.reload();
         Config rawConfig = configService.getConfig();
         VipConfigMigration.requireCurrent(rawConfig,"config.yml");
         VipSettings newSettings = VipSettings.fromConfig(rawConfig);
@@ -251,9 +253,6 @@ public final class MoBoxGameVIP extends JavaPlugin {
         }
         if (repository != null) {
             repository.close();
-        }
-        if (lib != null) {
-            lib.stop();
         }
         if (service != null) {
             getServer().getServicesManager().unregister(VipApi.class,service);
