@@ -1,0 +1,86 @@
+# MoBoxGame-VIP 玩家消息模板
+# 支持 & 颜色代码、{0} 位置参数和 {name} 命名参数
+# 本文件首次启动时释放，后续不会覆盖已有内容
+
+# 统一消息前缀
+prefix: "&b[MoBoxGame] &r"
+
+general:
+  no-permission: "&c你没有执行这个操作的权限"
+  player-only: "&c这个命令只能由玩家执行"
+  internal-error: "&c操作失败，请稍后重试或联系管理员"
+  database-error: "&c数据库操作失败，请联系管理员查看控制台"
+  invalid-duration: "&c时间格式无效，示例：30d、12h、30m、1y"
+  invalid-level: "&cVIP 等级无效，可用等级：{0}"
+  invalid-expiry: "&c到期时间必须晚于当前时间"
+  not-active: "&c该玩家当前没有有效 VIP"
+  player-offline: "&c只能为在线玩家领取每日奖励"
+  reload-success: "&aMoBoxGame-VIP 配置已重新加载"
+  reload-failed: "&c配置重载失败：{0}"
+  database-changed-restart: "&e检测到 MySQL 配置变化，数据库连接参数需要重启插件后生效"
+  unknown-subcommand: "&c未知子命令，输入 {0} 查看帮助"
+
+vip:
+  help:
+    - "&b&m---------- &bMoBoxGame VIP &b&m----------"
+    - "&f/vip &7- 查看 VIP 状态"
+    - "&f/vip reward &7- 领取每日奖励"
+    - "&f/vip help &7- 查看命令帮助"
+    - "&b&m--------------------------------"
+  status:
+    header: "&b&m---------- &bMoBoxGame VIP &b&m----------"
+    level: "&7当前等级：&f{level} &7({display})"
+    active: "&7状态：&a有效"
+    inactive: "&7状态：&8未开通或已过期"
+    expiry: "&7到期时间：&f{expiry}"
+    remaining: "&7剩余时间：&f{remaining}"
+    multiplier: "&7加成倍率：&f{multiplier}x"
+    join-full-yes: "&7满房加入：&a允许"
+    join-full-no: "&7满房加入：&c不允许"
+    priority: "&7优先队列：&f{priority}"
+    daily-ready: "&7每日奖励：&a可领取，使用 &f/vip reward"
+    daily-disabled: "&7每日奖励：&8未启用"
+    footer: "&b&m--------------------------------"
+  join:
+    active: "&a你好，{display}！VIP 剩余 {remaining}，当前加成 {multiplier}x。"
+    inactive: "&7你当前没有有效 VIP，可使用 &f/vip &7查看状态。"
+  expired: "&e你的 VIP 已到期，权限组已降级为默认组。"
+  reloaded: "&a在线玩家 VIP 权限组已重新同步"
+
+daily:
+  success: "&a每日奖励领取成功，日期：&f{0}"
+  already-claimed: "&e今天已经领取过每日奖励，请明天再来"
+  not-vip: "&c只有有效 VIP 才能领取每日奖励"
+  disabled: "&c每日奖励功能当前未启用"
+  not-configured: "&c当前 VIP 等级没有配置每日奖励"
+  delivered: "&a每日奖励已发放"
+  command-failed: "&c每日奖励命令执行失败：{0}"
+
+admin:
+  usage:
+    - "&b&m---------- &bVIP 管理 &b&m----------"
+    - "&f/vipadmin info <玩家|UUID> &7- 查看 VIP 数据"
+    - "&f/vipadmin set <玩家|UUID> <等级> <到期时间戳> [来源]"
+    - "&f/vipadmin grant <玩家|UUID> <等级> <时间> [来源]"
+    - "&f/vipadmin extend <玩家|UUID> <时间> [来源]"
+    - "&f/vipadmin revoke <玩家|UUID> [来源]"
+    - "&f/vipadmin reload &7- 热重载等级、消息和安全配置"
+    - "&b&m--------------------------------"
+  info:
+    header: "&b&m---------- &bVIP 数据 &b&m----------"
+    uuid: "&7UUID：&f{uuid}"
+    username: "&7玩家名：&f{username}"
+    level: "&7等级：&f{level} &7({display})"
+    expires-at: "&7到期时间戳：&f{expiresAt}"
+    expires-text: "&7到期时间：&f{expiry}"
+    active: "&7有效状态：&f{active}"
+    updated-at: "&7更新时间：&f{updatedAt}"
+  grant-success: "&a已授予 &f{player} &a等级 {level}，到期：&f{expiry}"
+  set-success: "&a已设置 &f{player} &aVIP 等级 {level}，到期：&f{expiry}"
+  extend-success: "&a已延长 &f{player} &aVIP，到期：&f{expiry}"
+  revoke-success: "&a已撤销 &f{player} &a的 VIP，权限组将降级到默认组"
+  not-active: "&e玩家 &f{0} &e当前没有有效 VIP，无法延长"
+  target-not-found: "&c找不到玩家：{0}"
+  source: "&7本次来源：&f{source}"
+  active-yes: "&a是"
+  active-no: "&c否"

@@ -1,0 +1,43 @@
+name: MoBoxGame-VIP
+main: org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP
+version: 0.1.0
+description: MoBoxGame Spigot VIP 数据、每日奖励与 LuckPerms 同步插件
+author: MoBoxMC
+website: https://github.com/MoBoxMC/MoBoxGame-VIP
+softdepend: [LuckPerms]
+commands:
+  vip:
+    description: 查看 VIP 状态并领取每日奖励
+    usage: /vip [help|reward]
+    aliases: [vipinfo]
+  vipadmin:
+    description: 管理玩家 VIP 数据
+    usage: /vipadmin <grant|extend|revoke|info|reload>
+    aliases: [vipa]
+permissions:
+  moboxgame.vip.use:
+    description: 允许使用 /vip 基础命令
+    default: true
+  moboxgame.vip.bronze:
+    description: 青铜 VIP 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.silver:
+    description: 白银 VIP 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.gold:
+    description: 黄金 VIP 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.joinfull:
+    description: 允许在服务器满员时通过代理层加入
+    default: false
+  moboxgame.vip.priority:
+    description: 允许使用 VIP 优先队列
+    default: false
+  moboxgame.admin.vip:
+    description: 允许管理 VIP 数据
+    default: op
+    children:
+      moboxgame.vip.admin: true
+  moboxgame.vip.admin:
+    description: 管理 VIP 数据的兼容权限节点
+    default: op

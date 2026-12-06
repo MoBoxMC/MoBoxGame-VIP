@@ -1,0 +1,83 @@
+# MoBoxGame-VIP 等级定义模板
+# 本文件首次启动时释放到 plugins/MoBoxGame-VIP/vip.yml
+# 等级键必须是正整数；插件按等级数字查找定义
+# 修改后执行 /vipadmin reload 可热重载等级、倍率和每日奖励
+# LuckPerms 组本身需要在 LuckPerms 中提前创建
+
+# 配置结构版本号
+configVersion: 1
+
+levels:
+  # 等级 1：青铜 VIP
+  1:
+    # 内部键名，用于权限节点和日志
+    key: "bronze"
+
+    # 展示名称，支持 & 颜色代码
+    displayName: "&6青铜会员"
+
+    # 玩家有效时切换到该 LuckPerms 组
+    # 该组建议授予 moboxgame.vip.bronze 和 moboxgame.vip.priority
+    group: "vip_bronze"
+
+    # 游戏结算、积分等业务使用的加成倍率，不能小于 1.0
+    multiplier: 1.10
+
+    # 优先队列优先级，数值越大越优先；0 表示普通优先级
+    queuePriority: 10
+
+    # 推荐权限节点，只用于文档和运营检查
+    permission: "moboxgame.vip.bronze"
+
+    # 是否直接允许满房加入
+    # 代理层仍会检查 moboxgame.vip.joinfull，请同步授予该权限
+    joinFull: false
+
+    # 每日奖励
+    daily:
+      # 奖励幂等键，用于每日领取记录和审计
+      key: "bronze_daily"
+
+      # 控制台命令列表，支持占位符：
+      # {player} {uuid} {level} {display_name} {reward_key} {date}
+      commands:
+        - "give {player} minecraft:diamond 1"
+
+      # 领取成功后直接发送给玩家的消息，支持 & 颜色代码和相同占位符
+      messages:
+        - "&a已领取青铜会员每日奖励：钻石 x1"
+
+  # 等级 2：白银 VIP
+  2:
+    key: "silver"
+    displayName: "&f白银会员"
+    group: "vip_silver"
+    multiplier: 1.25
+    queuePriority: 20
+    permission: "moboxgame.vip.silver"
+    joinFull: true
+    daily:
+      key: "silver_daily"
+      commands:
+        - "give {player} minecraft:diamond 2"
+        - "give {player} minecraft:emerald 1"
+      messages:
+        - "&a已领取白银会员每日奖励：钻石 x2、绿宝石 x1"
+
+  # 等级 3：黄金 VIP
+  3:
+    key: "gold"
+    displayName: "&e黄金会员"
+    group: "vip_gold"
+    multiplier: 1.50
+    queuePriority: 30
+    permission: "moboxgame.vip.gold"
+    joinFull: true
+    daily:
+      key: "gold_daily"
+      commands:
+        - "give {player} minecraft:diamond 3"
+        - "give {player} minecraft:emerald 2"
+        - "give {player} minecraft:golden_apple 1"
+      messages:
+        - "&a已领取黄金会员每日奖励：钻石 x3、绿宝石 x2、金苹果 x1"

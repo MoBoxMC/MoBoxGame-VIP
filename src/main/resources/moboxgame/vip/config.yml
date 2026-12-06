@@ -1,0 +1,102 @@
+# MoBoxGame-VIP 主配置模板
+# 本文件首次启动时释放到 plugins/MoBoxGame-VIP/config.yml
+# 后续启动只读取，不覆盖已有文件，因此可以放心保留自定义注释和未知配置项
+
+# 配置结构版本号
+# 修改配置结构时递增，由插件升级逻辑决定是否迁移
+configVersion: 1
+
+# 当前 Spigot 实例 ID
+# 用于 Lib 日志和协议消息来源标识
+serverId: "vip-01"
+
+# 是否启用 Lib 调试日志
+# 生产环境建议保持 false
+debug: false
+
+# 消息文件，相对于插件数据目录
+# 修改后需要重启插件
+messages:
+  file: "messages.yml"
+
+# MySQL 配置文件，相对于插件数据目录
+# 数据库地址、账号、表前缀和连接池变更需要重启插件
+storage:
+  file: "mysql.yml"
+
+# VIP 等级定义文件，相对于插件数据目录
+# 等级数量、倍率、LuckPerms 组和每日奖励都在该文件中维护
+levels:
+  file: "vip.yml"
+
+# 跨服消息协议
+# VIP 插件当前不主动发送跨服消息，但复用 Lib 时会读取该配置
+protocol:
+  version: 1
+  channel: "moboxgame:network"
+
+# LuckPerms 同步
+luckperms:
+  # 是否启用 LuckPerms 组同步
+  # 关闭后只维护 MySQL 数据，不修改玩家权限组
+  enabled: true
+
+  # LuckPerms 未安装时是否让插件启动失败
+  # 生产环境建议 true，避免 VIP 数据和权限组长期不一致
+  failOnMissing: true
+
+  # 非 VIP、过期或撤销后的默认权限组
+  defaultGroup: "default"
+
+# VIP 过期检查与在线玩家数据刷新
+expiry:
+  # 检查周期，单位秒，最小 10 秒
+  # 同时用于同步其他服务器对本服在线玩家 VIP 数据的修改
+  checkIntervalSeconds: 60
+
+  # 玩家在线时 VIP 到期是否发送提示
+  notifyPlayer: true
+
+# 玩家加入行为
+join:
+  # 加入时同步 LuckPerms 主组
+  syncLuckPerms: true
+
+  # 加入时发送当前 VIP 状态摘要
+  showStatus: true
+
+  # 加入时自动领取每日奖励
+  # 默认关闭，由玩家通过 /vip reward 主动领取，避免登录批量命令造成卡顿
+  autoClaimDailyReward: false
+
+# 每日奖励
+dailyReward:
+  # 是否启用每日奖励领取
+  enabled: true
+
+  # 每日重置使用的时区
+  # 建议与运营时区一致，例如 Asia/Shanghai
+  timeZone: "Asia/Shanghai"
+
+  # 每日重置小时，0-23
+  # 例如设为 4 表示每天凌晨 4 点视为新的一天
+  resetHour: 0
+
+# 权限节点
+permissions:
+  # 满房加入权限，代理层和 Spigot 层都应使用该节点
+  joinFull: "moboxgame.vip.joinfull"
+
+  # VIP 优先队列权限
+  priority: "moboxgame.vip.priority"
+
+  # VIP 管理权限，命令同时兼容 moboxgame.vip.admin
+  admin: "moboxgame.admin.vip"
+
+# 展示格式
+format:
+  # 到期时间格式
+  dateTime: "yyyy-MM-dd HH:mm:ss"
+
+  # 加成倍率格式，遵循 DecimalFormat 语法
+  multiplier: "0.##"

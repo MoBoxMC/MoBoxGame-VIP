@@ -1,0 +1,62 @@
+# MoBoxGame-VIP MySQL 配置模板
+# 本文件包含数据库密码，请限制文件权限，不要把生产密码提交到 Git
+# 修改 host、port、database、账号、表前缀或连接池参数后需要重启插件
+
+# 配置结构版本号
+configVersion: 1
+
+# MySQL 地址
+host: "127.0.0.1"
+
+# MySQL 端口
+port: 3306
+
+# 数据库名
+# 只允许字母、数字、下划线、美元符号和短横线
+database: "moboxgame"
+
+# 数据库账号
+username: "root"
+
+# 数据库密码
+# 留空表示无密码；生产环境必须使用独立最小权限账号
+password: ""
+
+# 表前缀
+# 默认生成 mg_player_profile、mg_vip_daily_reward、mg_vip_audit_log
+# 只允许字母、数字和下划线，修改后需要重启插件
+tablePrefix: "mg_"
+
+# 是否在启动时自动创建本插件需要的表
+# 生产环境也可以设为 false，由 DBA 执行 schema.sql
+autoCreateTables: true
+
+# JDBC 连接池
+pool:
+  # 每个 Spigot 实例最多占用的 MySQL 连接数
+  # 多个后端实例会分别建立连接，请按数据库上限规划
+  maxSize: 8
+
+  # 从连接池借用连接的最长等待时间，毫秒
+  borrowTimeoutMillis: 5000
+
+  # 建立 TCP 连接超时，毫秒
+  connectionTimeoutMillis: 5000
+
+  # 网络读写超时，毫秒
+  socketTimeoutMillis: 10000
+
+# JDBC 参数
+properties:
+  # 内网连接可保持 false；跨公网连接建议启用 TLS
+  useSSL: false
+
+  # 使用 Unicode 字符集
+  useUnicode: true
+
+  # 连接字符集
+  characterEncoding: "utf8"
+
+  # MySQL 8 可填写 UTC 或 Asia/Shanghai
+  # Connector/J 5.1 与旧服务器可留空
+  serverTimezone: ""

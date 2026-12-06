@@ -1,0 +1,86 @@
+package org.moboxmc.MoBoxGame.VIP.Listener;
+
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Util.TimeUtil;
+import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
+import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
+import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
+import org.moboxmc.MoBoxGame.VIP.Service.VipServiceImpl;
+import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * 玩家加入时加载 VIP 数据、同步 LuckPerms 并执行可选的每日奖励。
+ */
+public final class PlayerJoinListener implements Listener {
+    private final MoBoxGameVIP plugin;
+    private final VipServiceImpl service;
+    private final MessageService messages;
+
+    public PlayerJoinListener(MoBoxGameVIP plugin, VipServiceImpl service, MessageService messages) {
+        this.plugin = plugin;
+        this.service = service;
+        this.messages = messages;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerJoin(final PlayerJoinEvent event) {
+        final Player player = event.getPlayer();
+        service.load(player.getUniqueId(),player.getName()).whenComplete(
+                new java.util.function.BiConsumer<VipStatus,Throwable>() {
+                    @Override
+                    public void accept(VipStatus status, Throwable throwable) {
+                        if (throwable != null) {
+                            plugin.getLogger().warning("玩家加入时加载 VIP 失败：" + player.getName()
+                                    + "，原因 " + throwable.getMessage());
+                            return;
+                        }
+                        if (plugin.getSettings().isSyncLuckPermsOnJoin()) {
+                            plugin.getServer().getScheduler().runTask(plugin,new Runnable() {
+                                @Override
+                                public void run() {
+                                    service.syncLuckPerms(player.getUniqueId());
+                                }
+                            });
+                        }
+                        if (plugin.getSettings().isAutoClaimDailyOnJoin() && status.isActive(System.currentTimeMillis())) {
+                            service.claimDailyReward(player.getUniqueId(),player.getName());
+                        }
+                        if (plugin.getSettings().isShowStatusOnJoin()) {
+                            sendJoinSummary(player,status);
+                        }
+                    }
+                });
+    }
+
+    private void sendJoinSummary(final Player player, final VipStatus status) {
+        plugin.getServer().getScheduler().runTaskLater(plugin,new Runnable() {
+            @Override
+            public void run() {
+                if (!player.isOnline()) {
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                if (status.isActive(now)) {
+                    VipLevel level = service.getLevel(status.getLevel());
+                    Map<String,Object> values = new HashMap<String,Object>();
+                    values.put("display",level == null ? "VIP" : level.getDisplayName());
+                    values.put("remaining",TimeUtil.formatDuration(status.getRemainingMillis(now)));
+                    values.put("multiplier",TimeFormats.formatMultiplier(
+                            service.getMultiplier(player.getUniqueId()),
+                            plugin.getSettings().getMultiplierPattern()));
+                    player.sendMessage(messages.prefix() + messages.get("vip.join.active",values));
+                } else {
+                    player.sendMessage(messages.getWithPrefix("vip.join.inactive"));
+                }
+            }
+        },20L);
+    }
+}
