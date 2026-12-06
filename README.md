@@ -103,3 +103,8 @@ API 只读取内存缓存，不要求调用方在主线程查询 MySQL。写操�
 
 - 总体规划：`../Plan/总体开发规划.md`
 - 本插件开发文档：`../Plan/MoBoxGame-VIP-开发文档.md`
+## GitHub Actions 自动构建
+
+- push / pull request：自动执行 Maven 构建和测试。
+- 推送 * 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
+
