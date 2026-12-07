@@ -39,7 +39,7 @@ vip:
     join-full-no: "&7满房加入：&c不允许"
     priority: "&7优先队列：&f{priority}"
     daily-ready: "&7每日奖励：&a可领取，使用 &f/vip reward"
-    daily-disabled: "&7每日奖励：&8未启用"
+    daily-disabled: "&7每日奖励：&8未配置或已关闭"
     grants-header: "&7全部有效 VIP 记录："
     grant-line: "&7- &f{display} &7到期：&f{expiry} &7(剩余 {remaining})"
     footer: "&b&m--------------------------------"

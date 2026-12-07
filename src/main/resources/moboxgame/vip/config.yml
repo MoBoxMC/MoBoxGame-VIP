@@ -60,7 +60,9 @@ join:
 # 每日奖励
 daily-reward:
   # 是否启用每日奖励领取
-  enabled: true
+  # 默认六个等级均未配置奖励，因此默认关闭；在 vip.yml 填写
+  # 对应等级的 daily.commands 或 daily.messages 后再改为 true
+  enabled: false
 
   # 每日重置使用的时区
   # 建议与运营时区一致，例如 Asia/Shanghai

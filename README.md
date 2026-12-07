@@ -23,30 +23,42 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 6. 重启服务器。
 7. 确认 MySQL 中已创建 VIP 数据表，或由管理员手动执行插件目录中的建表脚本。
 
-升级旧版本时，插件会把原有单等级 VIP 数据自动迁移到 `mg_vip_grant` 多等级授予表，并保留 `mg_player_profile` 中的旧 VIP 字段作为兼容镜像。
+升级旧版本时，插件会把原有单等级 VIP 数据自动迁移到 `mg_vip_grant` 多等级授予表，并保留 `mg_player_profile` 中的旧 VIP 字段作为兼容镜像。旧数据按等级编号 1-3 保留；等级 4-6 为新增档位。
 
 生产环境建议使用独立的 MySQL 最小权限账号，并妥善保护 `mysql.yml` 中的密码。
 
 ## LuckPerms 组准备
 
-VIP 默认使用以下组：
+插件默认提供六档 VIP，但不会自动创建 LuckPerms 组。请先在 LuckPerms 中创建：
 
-| VIP 等级 | 默认 LuckPerms 组 |
-|---|---|
-| 非 VIP / 已过期 | `default` |
-| 青铜 VIP | `vip_bronze` |
-| 白银 VIP | `vip_silver` |
-| 黄金 VIP | `vip_gold` |
+| 等级 | 显示名 | 默认 LuckPerms 组 | 默认颜色 |
+|---|---|---|---|
+| 1 | VIP | `vip` | 蓝色 |
+| 2 | VIP+ | `vip_plus` | 金色 |
+| 3 | SVIP | `svip` | 橙色 |
+| 4 | SVIP+ | `svip_plus` | 蓝色 |
+| 5 | MVP | `mvp` | 金色 |
+| 6 | MVP+ | `mvp_plus` | 橙色 |
+| 非 VIP / 已过期 | - | `default` | - |
 
-请先在 LuckPerms 中创建 `vip_bronze`、`vip_silver`、`vip_gold`。默认组可以在 `config.yml` 的 `luckperms.default-group` 中修改。
+Spigot 1.8.8 没有独立橙色，默认模板使用 `&e` 近似橙色；金色使用 `&6`。
+
+第一版六个等级只保留等级、显示名、LuckPerms 组和后续扩展位。默认倍率全部为 `1.0`、优先队列为 `0`、不允许满房加入、每日奖励为空并关闭。
+
+默认组可以在 `config.yml` 的 `luckperms.default-group` 中修改。
 
 建议给各 VIP 组授予：
 
-| 组 | 建议权限 |
+| 组 | 推荐权限 |
 |---|---|
-| `vip_bronze` | `moboxgame.vip.bronze`、`moboxgame.vip.priority` |
-| `vip_silver` | `moboxgame.vip.silver`、`moboxgame.vip.priority`、`moboxgame.vip.joinfull` |
-| `vip_gold` | `moboxgame.vip.gold`、`moboxgame.vip.priority`、`moboxgame.vip.joinfull` |
+| `vip` | `moboxgame.vip.vip` |
+| `vip_plus` | `moboxgame.vip.vip_plus` |
+| `svip` | `moboxgame.vip.svip` |
+| `svip_plus` | `moboxgame.vip.svip_plus` |
+| `mvp` | `moboxgame.vip.mvp` |
+| `mvp_plus` | `moboxgame.vip.mvp_plus` |
+
+需要优先队列或满房加入时，再按运营方案额外授予 `moboxgame.vip.priority` 或 `moboxgame.vip.joinfull`。
 
 同步规则：
 
@@ -62,34 +74,33 @@ VIP 默认使用以下组：
 
 等级、倍率、LuckPerms 组、优先队列等级和每日奖励在 `plugins/MoBoxGame-VIP/vip.yml` 中维护。
 
-多等级规则：
+默认等级表：
 
-- 不同等级互不吞并，可以同时有效。
-- 当前生效等级只由仍有效的最高等级决定。
-- 同级再次授予时，从“当前时间与已有到期时间较晚者”开始增加时长。
-- 同级授予不会创建重复等级记录，而是延长该等级的唯一记录。
-- `/vip` 会显示当前生效等级，并额外列出全部有效 VIP 记录。
+| 等级 | `key` | `group` | `display-name` |
+|---|---|---|---|
+| 1 | `vip` | `vip` | `&9VIP` |
+| 2 | `vip_plus` | `vip_plus` | `&6VIP+` |
+| 3 | `svip` | `svip` | `&eSVIP` |
+| 4 | `svip_plus` | `svip_plus` | `&9SVIP+` |
+| 5 | `mvp` | `mvp` | `&6MVP` |
+| 6 | `mvp_plus` | `mvp_plus` | `&eMVP+` |
 
-示例：
+单档配置示例：
 
 ```yaml
-config-version: 2
-
 levels:
   1:
-    key: "bronze"
-    display-name: "&6青铜会员"
-    group: "vip_bronze"
-    multiplier: 1.10
-    queue-priority: 10
-    permission: "moboxgame.vip.bronze"
+    key: "vip"
+    display-name: "&9VIP"
+    group: "vip"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.vip"
     join-full: false
     daily:
-      key: "bronze_daily"
-      commands:
-        - "give {player} minecraft:diamond 1"
-      messages:
-        - "&a已领取青铜会员每日奖励：钻石 x1"
+      key: "vip_daily"
+      commands: []
+      messages: []
 ```
 
 主要字段：
@@ -100,12 +111,20 @@ levels:
 | `display-name` | 玩家看到的等级名称，支持 `&` 颜色代码 |
 | `group` | 该等级使用的 LuckPerms 组 |
 | `multiplier` | 业务加成倍率，不能小于 `1.0` |
-| `queue-priority` | 优先队列等级，数值越大优先级越高 |
+| `queue-priority` | 优先队列等级，数值越大优先级越高；`0` 表示不提供优先队列 |
 | `permission` | 推荐权限节点 |
 | `join-full` | 是否直接允许满房加入 |
 | `daily.key` | 每日奖励幂等键 |
-| `daily.commands` | 领取后由控制台执行的命令 |
-| `daily.messages` | 领取后发送给玩家的消息 |
+| `daily.commands` | 领取后由控制台执行的命令；留空表示不执行 |
+| `daily.messages` | 领取后发送给玩家的消息；留空表示不发送 |
+
+多等级规则：
+
+- 不同等级互不吞并，可以同时有效。
+- 当前生效等级只由仍有效的最高等级决定。
+- 同级再次授予时，从“当前时间与已有到期时间较晚者”开始增加时长。
+- 同级授予不会创建重复等级记录，而是延长该等级的唯一记录。
+- `/vip` 会显示当前生效等级，并额外列出全部有效 VIP 记录。
 
 每日奖励占位符：
 
@@ -135,7 +154,7 @@ expiry:
 
 ```yaml
 daily-reward:
-  enabled: true
+  enabled: false
   time-zone: "Asia/Shanghai"
   reset-hour: 0
 
@@ -143,7 +162,7 @@ join:
   auto-claim-daily-reward: false
 ```
 
-- `enabled`：是否启用每日奖励。
+- `enabled`：是否启用每日奖励。默认关闭；在 `vip.yml` 填写对应等级的 `daily.commands` 或 `daily.messages` 后再开启。
 - `time-zone`：每日重置使用的时区。
 - `reset-hour`：每日重置小时，`0-23`。
 - `auto-claim-daily-reward`：玩家加入时是否自动领取，默认关闭。
@@ -175,21 +194,31 @@ join:
 | 权限 | 说明 | 默认 |
 |---|---|---|
 | `moboxgame.vip.use` | 使用 `/vip` | `true` |
-| `moboxgame.vip.bronze` | 青铜 VIP 推荐权限 | `false` |
-| `moboxgame.vip.silver` | 白银 VIP 推荐权限 | `false` |
-| `moboxgame.vip.gold` | 黄金 VIP 推荐权限 | `false` |
+| `moboxgame.vip.vip` | 等级 1 VIP 推荐权限 | `false` |
+| `moboxgame.vip.vip_plus` | 等级 2 VIP+ 推荐权限 | `false` |
+| `moboxgame.vip.svip` | 等级 3 SVIP 推荐权限 | `false` |
+| `moboxgame.vip.svip_plus` | 等级 4 SVIP+ 推荐权限 | `false` |
+| `moboxgame.vip.mvp` | 等级 5 MVP 推荐权限 | `false` |
+| `moboxgame.vip.mvp_plus` | 等级 6 MVP+ 推荐权限 | `false` |
 | `moboxgame.vip.joinfull` | 满房加入 | `false` |
 | `moboxgame.vip.priority` | VIP 优先队列 | `false` |
 | `moboxgame.vip.admin` | 使用 `/vipadmin` | `op` |
 | `moboxgame.admin.vip` | 管理权限过渡兼容别名 | `false` |
+| `moboxgame.vip.bronze` | 旧版青铜节点兼容别名，对应 VIP | `false` |
+| `moboxgame.vip.silver` | 旧版白银节点兼容别名，对应 VIP+ | `false` |
+| `moboxgame.vip.gold` | 旧版黄金节点兼容别名，对应 SVIP | `false` |
 
-`moboxgame.admin.vip` 只用于旧配置过渡，新配置应使用 `moboxgame.vip.admin`。
+`moboxgame.admin.vip` 只用于旧配置过渡，新配置应使用 `moboxgame.vip.admin`。旧三等级节点仅用于兼容，新建组应使用六档新节点。
 
 ## 常见问题
 
 ### 玩家同时有多个 VIP，当前显示哪个等级
 
 当前生效等级为仍然有效且等级最高的记录。最高等级到期后会自动回退到剩余有效等级中最高者；`/vip` 会列出全部有效记录。
+
+### 旧服务器升级后为什么没有出现等级 4-6
+
+插件不会覆盖已有的 `vip.yml`。旧数据仍可按等级编号 1-3 安全使用；需要六档时，请参考新模板手动补充等级 4-6，并按新组名调整 LuckPerms 配置。
 
 ### 玩家已经是 VIP，但 LuckPerms 组没有变化
 

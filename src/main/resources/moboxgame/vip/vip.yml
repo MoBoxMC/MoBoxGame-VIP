@@ -5,82 +5,118 @@
 # 当前生效等级为仍有效且等级最高者；同级取到期时间最晚者
 # 修改后执行 /vipadmin reload 可热重载等级、倍率和每日奖励
 # LuckPerms 组本身需要在 LuckPerms 中提前创建
+#
+# 默认六档：
+# 1 VIP（蓝色）        2 VIP+（金色）       3 SVIP（橙色）
+# 4 SVIP+（蓝色）      5 MVP（金色）        6 MVP+（橙色）
+# 等级 1-3 的编号与旧版单等级/三等级数据保持兼容，4-6 为新增档位。
+# Spigot 1.8.8 没有独立橙色，SVIP/MVP+ 使用 &e 近似橙色，VIP+/MVP 使用 &6 金色。
+#
+# 第一版只保留等级、显示名、LuckPerms 组和扩展位：
+# multiplier 全部为 1.0，queue-priority 全部为 0，join-full 全部为 false，
+# 每日奖励 commands/messages 留空即视为关闭。需要时再由运营逐档填写。
 
 # 配置结构版本号
 # 当前版本为 2；插件会将 v1 已知小驼峰键迁移为短横线键
 config-version: 2
 
 levels:
-  # 等级 1：青铜 VIP
+  # 等级 1：VIP（蓝色）
   1:
     # 内部键名，用于权限节点和日志
-    key: "bronze"
+    key: "vip"
 
     # 展示名称，支持 & 颜色代码
-    display-name: "&6青铜会员"
+    display-name: "&9VIP"
 
     # 玩家有效时切换到该 LuckPerms 组
-    # 该组建议授予 moboxgame.vip.bronze 和 moboxgame.vip.priority
-    group: "vip_bronze"
+    group: "vip"
 
     # 游戏结算、积分等业务使用的加成倍率，不能小于 1.0
-    multiplier: 1.10
+    multiplier: 1.0
 
-    # 优先队列优先级，数值越大越优先；0 表示普通优先级
-    queue-priority: 10
+    # 优先队列优先级，数值越大越优先；0 表示不提供优先队列特权
+    queue-priority: 0
 
     # 推荐权限节点，只用于文档和运营检查
-    permission: "moboxgame.vip.bronze"
+    permission: "moboxgame.vip.vip"
 
     # 是否直接允许满房加入
-    # 代理层仍会检查 moboxgame.vip.joinfull，请同步授予该权限
+    # 代理层仍会检查 moboxgame.vip.joinfull
     join-full: false
 
-    # 每日奖励
+    # 每日奖励扩展位；commands 和 messages 都为空时不开放领取
     daily:
-      # 奖励幂等键，用于每日领取记录和审计
-      key: "bronze_daily"
+      key: "vip_daily"
+      commands: []
+      messages: []
 
-      # 控制台命令列表，支持占位符：
-      # {player} {uuid} {level} {display_name} {reward_key} {date}
-      commands:
-        - "give {player} minecraft:diamond 1"
-
-      # 领取成功后直接发送给玩家的消息，支持 & 颜色代码和相同占位符
-      messages:
-        - "&a已领取青铜会员每日奖励：钻石 x1"
-
-  # 等级 2：白银 VIP
+  # 等级 2：VIP+（金色）
   2:
-    key: "silver"
-    display-name: "&f白银会员"
-    group: "vip_silver"
-    multiplier: 1.25
-    queue-priority: 20
-    permission: "moboxgame.vip.silver"
-    join-full: true
+    key: "vip_plus"
+    display-name: "&6VIP+"
+    group: "vip_plus"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.vip_plus"
+    join-full: false
     daily:
-      key: "silver_daily"
-      commands:
-        - "give {player} minecraft:diamond 2"
-        - "give {player} minecraft:emerald 1"
-      messages:
-        - "&a已领取白银会员每日奖励：钻石 x2、绿宝石 x1"
+      key: "vip_plus_daily"
+      commands: []
+      messages: []
 
-  # 等级 3：黄金 VIP
+  # 等级 3：SVIP（橙色）
   3:
-    key: "gold"
-    display-name: "&e黄金会员"
-    group: "vip_gold"
-    multiplier: 1.50
-    queue-priority: 30
-    permission: "moboxgame.vip.gold"
-    join-full: true
+    key: "svip"
+    display-name: "&eSVIP"
+    group: "svip"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.svip"
+    join-full: false
     daily:
-      key: "gold_daily"
-      commands:
-        - "give {player} minecraft:diamond 3"
-        - "give {player} minecraft:emerald 2"
-        - "give {player} minecraft:golden_apple 1"
-      messages:
-        - "&a已领取黄金会员每日奖励：钻石 x3、绿宝石 x2、金苹果 x1"
+      key: "svip_daily"
+      commands: []
+      messages: []
+
+  # 等级 4：SVIP+（蓝色）
+  4:
+    key: "svip_plus"
+    display-name: "&9SVIP+"
+    group: "svip_plus"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.svip_plus"
+    join-full: false
+    daily:
+      key: "svip_plus_daily"
+      commands: []
+      messages: []
+
+  # 等级 5：MVP（金色）
+  5:
+    key: "mvp"
+    display-name: "&6MVP"
+    group: "mvp"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.mvp"
+    join-full: false
+    daily:
+      key: "mvp_daily"
+      commands: []
+      messages: []
+
+  # 等级 6：MVP+（橙色）
+  6:
+    key: "mvp_plus"
+    display-name: "&eMVP+"
+    group: "mvp_plus"
+    multiplier: 1.0
+    queue-priority: 0
+    permission: "moboxgame.vip.mvp_plus"
+    join-full: false
+    daily:
+      key: "mvp_plus_daily"
+      commands: []
+      messages: []

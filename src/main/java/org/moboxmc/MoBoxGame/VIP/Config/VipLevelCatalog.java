@@ -54,7 +54,7 @@ public final class VipLevelCatalog {
             String displayName = section.getString("display-name","VIP " + levelNumber);
             String group = section.getString("group","vip_" + key).trim();
             double multiplier = parseDouble(section.get("multiplier"),1.0D);
-            int priority = section.getInt("queue-priority",levelNumber * 10);
+            int priority = section.getInt("queue-priority",0);
             String permission = section.getString("permission",PermissionNodes.vipLevel(key)).trim();
             boolean joinFull = section.getBoolean("join-full",false);
             if (key.isEmpty() || group.isEmpty()) {

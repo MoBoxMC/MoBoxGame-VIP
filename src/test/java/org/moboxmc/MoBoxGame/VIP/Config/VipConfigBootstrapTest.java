@@ -8,6 +8,7 @@ import org.moboxmc.MoBoxGame.Lib.Config.YamlConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Message.YamlMessageService;
+import org.moboxmc.MoBoxGame.VIP.API.VipApi;
 import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 
 import java.io.InputStream;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.Scanner;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -46,7 +48,9 @@ public class VipConfigBootstrapTest {
 
         assertEquals(PermissionNodes.VIP_ADMIN,
                 service.getConfig().getString("permissions.admin",""));
-        assertEquals(3,catalog.getLevels().size());
+        assertEquals(VipApi.DEFAULT_LEVEL_COUNT,catalog.getLevels().size());
+        assertEquals(6,catalog.getMaxLevel());
+        assertFalse(settings.isDailyRewardEnabled());
         assertEquals("moboxgame",database.getDatabase());
         assertEquals("mg_",database.getTablePrefix());
 
@@ -63,6 +67,12 @@ public class VipConfigBootstrapTest {
         try {
             String descriptor = scanner.hasNext() ? scanner.next() : "";
             assertTrue(descriptor.contains("depend: [MoBoxGame-Lib]"));
+            assertTrue(descriptor.contains("moboxgame.vip.vip:"));
+            assertTrue(descriptor.contains("moboxgame.vip.vip_plus:"));
+            assertTrue(descriptor.contains("moboxgame.vip.svip:"));
+            assertTrue(descriptor.contains("moboxgame.vip.svip_plus:"));
+            assertTrue(descriptor.contains("moboxgame.vip.mvp:"));
+            assertTrue(descriptor.contains("moboxgame.vip.mvp_plus:"));
         } finally {
             scanner.close();
         }

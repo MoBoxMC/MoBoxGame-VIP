@@ -19,14 +19,23 @@ permissions:
   moboxgame.vip.use:
     description: 允许使用 /vip 基础命令
     default: true
-  moboxgame.vip.bronze:
-    description: 青铜 VIP 推荐权限节点，由 LuckPerms 组授予
+  moboxgame.vip.vip:
+    description: VIP 推荐权限节点，由 LuckPerms 组授予
     default: false
-  moboxgame.vip.silver:
-    description: 白银 VIP 推荐权限节点，由 LuckPerms 组授予
+  moboxgame.vip.vip_plus:
+    description: VIP+ 推荐权限节点，由 LuckPerms 组授予
     default: false
-  moboxgame.vip.gold:
-    description: 黄金 VIP 推荐权限节点，由 LuckPerms 组授予
+  moboxgame.vip.svip:
+    description: SVIP 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.svip_plus:
+    description: SVIP+ 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.mvp:
+    description: MVP 推荐权限节点，由 LuckPerms 组授予
+    default: false
+  moboxgame.vip.mvp_plus:
+    description: MVP+ 推荐权限节点，由 LuckPerms 组授予
     default: false
   moboxgame.vip.joinfull:
     description: 允许在服务器满员时通过代理层加入
@@ -42,3 +51,18 @@ permissions:
     default: false
     children:
       moboxgame.vip.admin: true
+  moboxgame.vip.bronze:
+    description: 旧三等级青铜节点兼容别名，对应 VIP
+    default: false
+    children:
+      moboxgame.vip.vip: true
+  moboxgame.vip.silver:
+    description: 旧三等级白银节点兼容别名，对应 VIP+
+    default: false
+    children:
+      moboxgame.vip.vip_plus: true
+  moboxgame.vip.gold:
+    description: 旧三等级黄金节点兼容别名，对应 SVIP
+    default: false
+    children:
+      moboxgame.vip.svip: true

@@ -18,13 +18,19 @@ public interface VipApi {
     String API_VERSION = "2";
 
     /**
+     * 插件默认等级数量。默认编号为 1-6；等级 1-3 与旧版单等级/三等级数据保持兼容，
+     * 等级 4-6 为新增档位。服务器可通过 vip.yml 自定义等级数量。
+     */
+    int DEFAULT_LEVEL_COUNT = 6;
+
+    /**
      * 获取当前生效 VIP 状态。多个等级同时有效时返回等级最高者；同级取到期最晚者。
      * 未知玩家返回等级 0 的空状态。
      */
     VipStatus getStatus(UUID uuid);
 
     /**
-     * 获取等级定义。未知等级返回 null。
+     * 获取等级定义。默认定义支持 1-6，未知或未配置等级返回 null。
      */
     VipLevel getLevel(int level);
 
