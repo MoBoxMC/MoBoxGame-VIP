@@ -136,7 +136,7 @@ public final class MySqlVipRepository implements VipRepository {
                 "INSERT INTO `" + grantTable + "` "
                         + "(`uuid`,`vip_level`,`username`,`expires_at`,`source`,`operator`,`created_at`,`updated_at`) "
                         + "SELECT `uuid`,`vip_level`,`username`,`vip_expires_at`,?,?,`created_at`,`updated_at` "
-                        + "FROM `" + profileTable + "` WHERE `vip_level`>0 AND `vip_expires_at`>0 "
+                        + "FROM `" + profileTable + "` WHERE `vip_level`>0 "
                         + "ON DUPLICATE KEY UPDATE "
                         + "`expires_at`=GREATEST(`expires_at`,VALUES(`expires_at`)),"
                         + "`username`=VALUES(`username`),"
@@ -452,7 +452,7 @@ public final class MySqlVipRepository implements VipRepository {
             throws SQLException {
         PreparedStatement statement = connection.prepareStatement(
                 "SELECT `uuid`,`username`,`vip_level`,`vip_expires_at`,`updated_at` FROM `"
-                        + profileTable + "` WHERE `vip_level`>0 AND `vip_expires_at`>0 "
+                        + profileTable + "` WHERE `vip_level`>0 "
                         + "AND `vip_expires_at`<=? ORDER BY `vip_expires_at` LIMIT 500 FOR UPDATE");
         List<VipGrantRecord> result = new ArrayList<VipGrantRecord>();
         try {
