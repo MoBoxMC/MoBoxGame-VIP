@@ -1,6 +1,8 @@
 # MoBoxGame-VIP 等级定义模板
 # 本文件首次启动时释放到 plugins/MoBoxGame-VIP/vip.yml
 # 等级键必须是正整数；插件按等级数字查找定义
+# 同一玩家可同时拥有多个不同等级，每条等级独立计算到期时间
+# 当前生效等级为仍有效且等级最高者；同级取到期时间最晚者
 # 修改后执行 /vipadmin reload 可热重载等级、倍率和每日奖励
 # LuckPerms 组本身需要在 LuckPerms 中提前创建
 

@@ -13,7 +13,7 @@ commands:
     aliases: [vipinfo]
   vipadmin:
     description: 管理玩家 VIP 数据
-    usage: /vipadmin <grant|extend|revoke|info|reload>
+    usage: /vipadmin <grant|set|extend|revoke|info|reload>
     aliases: [vipa]
 permissions:
   moboxgame.vip.use:

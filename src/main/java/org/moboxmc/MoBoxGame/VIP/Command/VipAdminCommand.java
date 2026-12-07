@@ -8,6 +8,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
+import org.moboxmc.MoBoxGame.VIP.API.VipGrant;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.API.VipOperationCode;
 import org.moboxmc.MoBoxGame.VIP.API.VipOperationResult;
@@ -155,6 +156,19 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(messages.get("admin.info.expires-text",values));
                 sender.sendMessage(messages.get("admin.info.active",values));
                 sender.sendMessage(messages.get("admin.info.updated-at",values));
+                List<VipGrant> grants = service.getActiveGrants(status.getUuid());
+                if (!grants.isEmpty()) {
+                    sender.sendMessage(messages.get("admin.info.grants-header"));
+                    for (VipGrant grant : grants) {
+                        VipLevel grantLevel = service.getLevel(grant.getLevel());
+                        values.put("level",String.valueOf(grant.getLevel()));
+                        values.put("display",grantLevel == null
+                                ? String.valueOf(grant.getLevel()) : grantLevel.getDisplayName());
+                        values.put("expiry",TimeFormats.formatDateTime(grant.getExpiresAt(),
+                                plugin.getSettings().getDateTimePattern(),plugin.getZoneId()));
+                        sender.sendMessage(messages.get("admin.info.grant-line",values));
+                    }
+                }
             }
         });
     }
@@ -183,7 +197,7 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
         }
         String source = args.length >= 5 ? args[4] : "admin";
         handleOperation(sender,target,"set",service.set(target.uuid,target.name,level,expiresAt,
-                source,senderName(sender)));
+                source,senderName(sender)),level);
     }
 
     private void grant(CommandSender sender, String[] args) {
@@ -208,7 +222,7 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
         }
         String source = args.length >= 5 ? args[4] : "admin";
         handleOperation(sender,target,"grant",service.grant(target.uuid,target.name,level,duration,
-                source,senderName(sender)));
+                source,senderName(sender)),level);
     }
 
     private void extend(CommandSender sender, String[] args) {
@@ -239,13 +253,34 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(messages.getWithPrefix("admin.target-not-found",args[1]));
             return;
         }
+        int revokedLevel = -1;
         String source = args.length >= 3 ? args[2] : "admin";
-        handleOperation(sender,target,"revoke",service.revoke(target.uuid,target.name,
-                source,senderName(sender)));
+        if (args.length >= 3) {
+            try {
+                int parsed = Integer.parseInt(args[2]);
+                if (plugin.getLevelCatalog().get(parsed) == null) {
+                    sender.sendMessage(messages.getWithPrefix("general.invalid-level",levelList()));
+                    return;
+                }
+                revokedLevel = parsed;
+                source = args.length >= 4 ? args[3] : "admin";
+            } catch (NumberFormatException ignored) {
+                //第三个参数不是等级时按旧格式的“来源”处理
+            }
+        }
+        CompletableFuture<VipOperationResult> future = revokedLevel > 0
+                ? service.revokeLevel(target.uuid,target.name,revokedLevel,source,senderName(sender))
+                : service.revoke(target.uuid,target.name,source,senderName(sender));
+        handleOperation(sender,target,"revoke",future,revokedLevel);
     }
 
     private void handleOperation(final CommandSender sender, final Target target, final String action,
                                  CompletableFuture<VipOperationResult> future) {
+        handleOperation(sender,target,action,future,-1);
+    }
+
+    private void handleOperation(final CommandSender sender, final Target target, final String action,
+                                 CompletableFuture<VipOperationResult> future, final int revokedLevel) {
         future.whenComplete(new java.util.function.BiConsumer<VipOperationResult,Throwable>() {
             @Override
             public void accept(VipOperationResult result, Throwable throwable) {
@@ -259,11 +294,25 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 VipStatus status = result.getStatus();
+                int displayLevel = revokedLevel > 0 ? revokedLevel : status.getLevel();
+                long displayExpiry = status.getExpiresAt();
+                if (revokedLevel > 0) {
+                    for (VipGrant grant : service.getActiveGrants(target.uuid)) {
+                        if (grant.getLevel() == revokedLevel) {
+                            displayExpiry = grant.getExpiresAt();
+                            break;
+                        }
+                    }
+                }
+                VipLevel displayDefinition = service.getLevel(displayLevel);
                 Map<String,Object> values = new HashMap<String,Object>();
                 values.put("player",target.displayName);
-                values.put("level",String.valueOf(status.getLevel()));
-                values.put("expiry",TimeFormats.formatDateTime(status.getExpiresAt(),
+                values.put("level",String.valueOf(displayLevel));
+                values.put("display",displayDefinition == null
+                        ? String.valueOf(displayLevel) : displayDefinition.getDisplayName());
+                values.put("expiry",TimeFormats.formatDateTime(displayExpiry,
                         plugin.getSettings().getDateTimePattern(),plugin.getZoneId()));
+                values.put("revokedLevel",String.valueOf(revokedLevel));
                 String key;
                 if ("grant".equals(action)) {
                     key = "admin.grant-success";
@@ -271,6 +320,8 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
                     key = "admin.set-success";
                 } else if ("extend".equals(action)) {
                     key = "admin.extend-success";
+                } else if (revokedLevel > 0) {
+                    key = "admin.revoke-level-success";
                 } else {
                     key = "admin.revoke-success";
                 }
@@ -390,7 +441,8 @@ public final class VipAdminCommand implements CommandExecutor, TabCompleter {
             }
             return filter(names,args[1]);
         }
-        if (args.length == 3 && ("set".equalsIgnoreCase(args[0]) || "grant".equalsIgnoreCase(args[0]))) {
+        if (args.length == 3 && ("set".equalsIgnoreCase(args[0])
+                || "grant".equalsIgnoreCase(args[0]) || "revoke".equalsIgnoreCase(args[0]))) {
             List<String> levels = new ArrayList<String>();
             for (VipLevel level : plugin.getLevelCatalog().asList()) {
                 levels.add(String.valueOf(level.getLevel()));

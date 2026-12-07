@@ -1,6 +1,6 @@
 # MoBoxGame-VIP
 
-MoBoxGame 系列 Spigot 服务器的 VIP 管理插件，用于维护 VIP 等级、到期时间、LuckPerms 权限组、加成倍率和每日奖励。
+MoBoxGame 系列 Spigot 服务器的 VIP 管理插件，用于维护多个 VIP 等级的独立到期时间、LuckPerms 权限组、加成倍率和每日奖励。
 
 ## 兼容性
 
@@ -22,6 +22,8 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 5. 修改 `plugins/MoBoxGame-VIP/mysql.yml` 中的数据库连接。
 6. 重启服务器。
 7. 确认 MySQL 中已创建 VIP 数据表，或由管理员手动执行插件目录中的建表脚本。
+
+升级旧版本时，插件会把原有单等级 VIP 数据自动迁移到 `mg_vip_grant` 多等级授予表，并保留 `mg_player_profile` 中的旧 VIP 字段作为兼容镜像。
 
 生产环境建议使用独立的 MySQL 最小权限账号，并妥善保护 `mysql.yml` 中的密码。
 
@@ -48,14 +50,25 @@ VIP 默认使用以下组：
 
 同步规则：
 
-- VIP 有效时，玩家会切换到对应 VIP 组。
-- VIP 过期、被撤销或等级无效时，玩家会回到 `luckperms.default-group`。
+- 同一玩家可以同时拥有多个不同 VIP 等级，每个等级独立计算到期时间。
+- 当前生效等级为“仍然有效且等级最高者”；多个同级记录不会重复创建，同级延长时取到期最晚时间。
+- 最高等级到期后，会自动回退到仍在有效期内的次高等级，并同步对应 LuckPerms 组。
+- 所有等级都过期或被撤销后，玩家回到 `luckperms.default-group`。
 - 玩家加入服务器、在线到期、管理员修改或执行 `/vipadmin reload` 后会重新同步。
+- 玩家没有有效 VIP 时不显示加入提示。
 - 满房加入和优先队列最终仍以 LuckPerms 权限节点为准。
 
 ## VIP 等级与到期配置
 
 等级、倍率、LuckPerms 组、优先队列等级和每日奖励在 `plugins/MoBoxGame-VIP/vip.yml` 中维护。
+
+多等级规则：
+
+- 不同等级互不吞并，可以同时有效。
+- 当前生效等级只由仍有效的最高等级决定。
+- 同级再次授予时，从“当前时间与已有到期时间较晚者”开始增加时长。
+- 同级授予不会创建重复等级记录，而是延长该等级的唯一记录。
+- `/vip` 会显示当前生效等级，并额外列出全部有效 VIP 记录。
 
 示例：
 
@@ -146,13 +159,14 @@ join:
 | `/vip reward` | 领取每日奖励 | `moboxgame.vip.use` |
 | `/vipinfo` | `/vip` 的别名 | `moboxgame.vip.use` |
 | `/vipadmin info <玩家或UUID>` | 查询 VIP 数据 | `moboxgame.vip.admin` |
-| `/vipadmin grant <玩家或UUID> <等级> <时间> [来源]` | 授予 VIP | `moboxgame.vip.admin` |
-| `/vipadmin extend <玩家或UUID> <时间> [来源]` | 延长有效 VIP | `moboxgame.vip.admin` |
-| `/vipadmin revoke <玩家或UUID> [来源]` | 撤销 VIP | `moboxgame.vip.admin` |
+| `/vipadmin grant <玩家或UUID> <等级> <时间> [来源]` | 授予或延长指定等级 | `moboxgame.vip.admin` |
+| `/vipadmin set <玩家或UUID> <等级> <到期时间戳> [来源]` | 设置指定等级到期时间 | `moboxgame.vip.admin` |
+| `/vipadmin extend <玩家或UUID> <时间> [来源]` | 延长当前生效等级 | `moboxgame.vip.admin` |
+| `/vipadmin revoke <玩家或UUID> [等级] [来源]` | 撤销当前 VIP；指定等级时只撤销该等级 | `moboxgame.vip.admin` |
 | `/vipadmin reload` | 重载 VIP 配置 | `moboxgame.vip.admin` |
 | `/vipa` | `/vipadmin` 的别名 | `moboxgame.vip.admin` |
 
-时间示例：`30d`、`12h`、`30m`、`1y30d`。
+时间示例：`30d`、`12h`、`30m`、`1y30d`。`grant` 对同级 VIP 会延长，不会吞并其他等级；`extend` 只延长当前生效等级。
 
 管理命令同时兼容过渡权限 `moboxgame.admin.vip`。
 
@@ -172,6 +186,10 @@ join:
 `moboxgame.admin.vip` 只用于旧配置过渡，新配置应使用 `moboxgame.vip.admin`。
 
 ## 常见问题
+
+### 玩家同时有多个 VIP，当前显示哪个等级
+
+当前生效等级为仍然有效且等级最高的记录。最高等级到期后会自动回退到剩余有效等级中最高者；`/vip` 会列出全部有效记录。
 
 ### 玩家已经是 VIP，但 LuckPerms 组没有变化
 

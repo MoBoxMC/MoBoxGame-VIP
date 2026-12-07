@@ -24,7 +24,7 @@ username: "root"
 password: ""
 
 # 表前缀
-# 默认生成 mg_player_profile、mg_vip_daily_reward、mg_vip_audit_log
+# 默认生成 mg_player_profile、mg_vip_grant、mg_vip_daily_reward、mg_vip_audit_log
 # 只允许字母、数字和下划线，修改后需要重启插件
 table-prefix: "mg_"
 

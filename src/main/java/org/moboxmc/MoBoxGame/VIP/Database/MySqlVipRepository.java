@@ -13,6 +13,9 @@ import java.util.UUID;
 
 /**
  * MySQL VIP 持久层实现。
+ *
+ * <p>mg_vip_grant 是多个等级授予的权威来源；mg_player_profile 的 VIP 字段
+ * 继续保存当前最高等级镜像，供旧数据和旧消费者兼容。</p>
  */
 public final class MySqlVipRepository implements VipRepository {
     private static final String ACTION_GRANT = "GRANT";
@@ -20,10 +23,13 @@ public final class MySqlVipRepository implements VipRepository {
     private static final String ACTION_EXTEND = "EXTEND";
     private static final String ACTION_REVOKE = "REVOKE";
     private static final String ACTION_EXPIRE = "EXPIRE";
+    private static final String LEGACY_SOURCE = "legacy_profile";
+    private static final String MIGRATION_OPERATOR = "migration";
 
     private final DatabaseSettings settings;
     private final JdbcConnectionPool pool;
     private final String profileTable;
+    private final String grantTable;
     private final String dailyTable;
     private final String auditTable;
 
@@ -31,6 +37,7 @@ public final class MySqlVipRepository implements VipRepository {
         this.settings = settings;
         this.pool = new JdbcConnectionPool(settings);
         this.profileTable = settings.getProfileTable();
+        this.grantTable = settings.getGrantTable();
         this.dailyTable = settings.getDailyRewardTable();
         this.auditTable = settings.getAuditTable();
     }
@@ -49,83 +56,111 @@ public final class MySqlVipRepository implements VipRepository {
             } else {
                 verifyTables(connection);
             }
+            migrateLegacyGrants(connection);
         } finally {
             pool.release(connection);
         }
     }
 
     private void createTables(Connection connection) throws SQLException {
-        Statement statement = connection.createStatement();
+        execute(connection,"CREATE TABLE IF NOT EXISTS `" + profileTable + "` ("
+                + "`uuid` CHAR(36) NOT NULL,"
+                + "`username` VARCHAR(32) NOT NULL DEFAULT '',"
+                + "`points` BIGINT NOT NULL DEFAULT 0,"
+                + "`level` INT NOT NULL DEFAULT 1,"
+                + "`experience` BIGINT NOT NULL DEFAULT 0,"
+                + "`vip_level` INT NOT NULL DEFAULT 0,"
+                + "`vip_expires_at` BIGINT NOT NULL DEFAULT 0,"
+                + "`created_at` BIGINT NOT NULL,"
+                + "`updated_at` BIGINT NOT NULL,"
+                + "PRIMARY KEY (`uuid`),"
+                + "KEY `idx_vip_expires_at` (`vip_expires_at`)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        execute(connection,"CREATE TABLE IF NOT EXISTS `" + grantTable + "` ("
+                + "`uuid` CHAR(36) NOT NULL,"
+                + "`vip_level` INT NOT NULL,"
+                + "`username` VARCHAR(32) NOT NULL DEFAULT '',"
+                + "`expires_at` BIGINT NOT NULL,"
+                + "`source` VARCHAR(64) NOT NULL DEFAULT '',"
+                + "`operator` VARCHAR(64) NOT NULL DEFAULT '',"
+                + "`created_at` BIGINT NOT NULL,"
+                + "`updated_at` BIGINT NOT NULL,"
+                + "PRIMARY KEY (`uuid`, `vip_level`),"
+                + "KEY `idx_uuid_expires` (`uuid`, `expires_at`),"
+                + "KEY `idx_grant_expires` (`expires_at`)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        execute(connection,"CREATE TABLE IF NOT EXISTS `" + dailyTable + "` ("
+                + "`uuid` CHAR(36) NOT NULL,"
+                + "`claim_date` CHAR(10) NOT NULL,"
+                + "`vip_level` INT NOT NULL,"
+                + "`reward_key` VARCHAR(64) NOT NULL DEFAULT '',"
+                + "`claimed_at` BIGINT NOT NULL,"
+                + "PRIMARY KEY (`uuid`, `claim_date`),"
+                + "KEY `idx_claim_date` (`claim_date`)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        execute(connection,"CREATE TABLE IF NOT EXISTS `" + auditTable + "` ("
+                + "`id` BIGINT NOT NULL AUTO_INCREMENT,"
+                + "`uuid` CHAR(36) NOT NULL,"
+                + "`username` VARCHAR(32) NOT NULL DEFAULT '',"
+                + "`action` VARCHAR(32) NOT NULL,"
+                + "`old_level` INT NOT NULL DEFAULT 0,"
+                + "`new_level` INT NOT NULL DEFAULT 0,"
+                + "`old_expires_at` BIGINT NOT NULL DEFAULT 0,"
+                + "`new_expires_at` BIGINT NOT NULL DEFAULT 0,"
+                + "`source` VARCHAR(64) NOT NULL DEFAULT '',"
+                + "`operator` VARCHAR(64) NOT NULL DEFAULT '',"
+                + "`created_at` BIGINT NOT NULL,"
+                + "PRIMARY KEY (`id`),"
+                + "KEY `idx_uuid_created_at` (`uuid`, `created_at`)"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
+    }
+
+    private void verifyTables(Connection connection) throws SQLException {
+        verifyTable(connection,profileTable);
+        verifyTable(connection,grantTable);
+        verifyTable(connection,dailyTable);
+        verifyTable(connection,auditTable);
+    }
+
+    private void verifyTable(Connection connection, String table) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM `" + table + "` LIMIT 1");
         try {
-            statement.execute("CREATE TABLE IF NOT EXISTS `" + profileTable + "` ("
-                    + "`uuid` CHAR(36) NOT NULL,"
-                    + "`username` VARCHAR(32) NOT NULL DEFAULT '',"
-                    + "`points` BIGINT NOT NULL DEFAULT 0,"
-                    + "`level` INT NOT NULL DEFAULT 1,"
-                    + "`experience` BIGINT NOT NULL DEFAULT 0,"
-                    + "`vip_level` INT NOT NULL DEFAULT 0,"
-                    + "`vip_expires_at` BIGINT NOT NULL DEFAULT 0,"
-                    + "`created_at` BIGINT NOT NULL,"
-                    + "`updated_at` BIGINT NOT NULL,"
-                    + "PRIMARY KEY (`uuid`),"
-                    + "KEY `idx_vip_expires_at` (`vip_expires_at`)"
-                    + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
-            statement.execute("CREATE TABLE IF NOT EXISTS `" + dailyTable + "` ("
-                    + "`uuid` CHAR(36) NOT NULL,"
-                    + "`claim_date` CHAR(10) NOT NULL,"
-                    + "`vip_level` INT NOT NULL,"
-                    + "`reward_key` VARCHAR(64) NOT NULL DEFAULT '',"
-                    + "`claimed_at` BIGINT NOT NULL,"
-                    + "PRIMARY KEY (`uuid`, `claim_date`),"
-                    + "KEY `idx_claim_date` (`claim_date`)"
-                    + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
-            statement.execute("CREATE TABLE IF NOT EXISTS `" + auditTable + "` ("
-                    + "`id` BIGINT NOT NULL AUTO_INCREMENT,"
-                    + "`uuid` CHAR(36) NOT NULL,"
-                    + "`username` VARCHAR(32) NOT NULL DEFAULT '',"
-                    + "`action` VARCHAR(32) NOT NULL,"
-                    + "`old_level` INT NOT NULL DEFAULT 0,"
-                    + "`new_level` INT NOT NULL DEFAULT 0,"
-                    + "`old_expires_at` BIGINT NOT NULL DEFAULT 0,"
-                    + "`new_expires_at` BIGINT NOT NULL DEFAULT 0,"
-                    + "`source` VARCHAR(64) NOT NULL DEFAULT '',"
-                    + "`operator` VARCHAR(64) NOT NULL DEFAULT '',"
-                    + "`created_at` BIGINT NOT NULL,"
-                    + "PRIMARY KEY (`id`),"
-                    + "KEY `idx_uuid_created_at` (`uuid`, `created_at`)"
-                    + ") ENGINE=InnoDB DEFAULT CHARSET=utf8");
+            statement.executeQuery().close();
         } finally {
             closeQuietly(statement);
         }
     }
 
-    private void verifyTables(Connection connection) throws SQLException {
-        Statement statement = connection.createStatement();
+    private void migrateLegacyGrants(Connection connection) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO `" + grantTable + "` "
+                        + "(`uuid`,`vip_level`,`username`,`expires_at`,`source`,`operator`,`created_at`,`updated_at`) "
+                        + "SELECT `uuid`,`vip_level`,`username`,`vip_expires_at`,?,?,`created_at`,`updated_at` "
+                        + "FROM `" + profileTable + "` WHERE `vip_level`>0 AND `vip_expires_at`>0 "
+                        + "ON DUPLICATE KEY UPDATE "
+                        + "`expires_at`=GREATEST(`expires_at`,VALUES(`expires_at`)),"
+                        + "`username`=VALUES(`username`),"
+                        + "`updated_at`=VALUES(`updated_at`)");
         try {
-            statement.executeQuery("SELECT 1 FROM `" + profileTable + "` LIMIT 1").close();
-            statement.executeQuery("SELECT 1 FROM `" + dailyTable + "` LIMIT 1").close();
-            statement.executeQuery("SELECT 1 FROM `" + auditTable + "` LIMIT 1").close();
+            statement.setString(1,LEGACY_SOURCE);
+            statement.setString(2,MIGRATION_OPERATOR);
+            statement.executeUpdate();
         } finally {
             closeQuietly(statement);
         }
     }
 
     @Override
-    public VipAccount loadOrCreate(UUID uuid, String username, long now) throws SQLException {
+    public List<VipGrantRecord> loadActiveGrants(UUID uuid, String username, long now) throws SQLException {
         Connection connection = pool.borrow();
         connection.setAutoCommit(false);
         try {
             ensureProfile(connection,uuid,username,now);
             updateUsername(connection,uuid,username,now);
-            VipAccount account = selectForUpdate(connection,uuid);
-            if (account.getVipLevel() > 0 && account.getVipExpiresAt() > 0L
-                    && account.getVipExpiresAt() <= now) {
-                updateVip(connection,uuid,0,0L,now);
-                insertAudit(connection,account,ACTION_EXPIRE,0,0L,"system","system",now);
-                account = new VipAccount(uuid,username,0,0L,now);
-            }
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
+            syncProfileMirror(connection,uuid,now);
             connection.commit();
-            return account;
+            return active;
         } catch (SQLException e) {
             rollbackQuietly(connection);
             throw e;
@@ -136,57 +171,131 @@ public final class MySqlVipRepository implements VipRepository {
     }
 
     @Override
-    public VipAccount grant(UUID uuid, String username, int level, long durationMillis,
-                            long now, String source, String operator) throws SQLException {
-        long expiresAt = safeAdd(now,durationMillis);
-        return updateWithAudit(uuid,username,level,expiresAt,now,ACTION_GRANT,source,operator,false);
-    }
-
-    @Override
-    public VipAccount set(UUID uuid, String username, int level, long expiresAt,
-                          long now, String source, String operator) throws SQLException {
-        return updateWithAudit(uuid,username,level,expiresAt,now,ACTION_SET,source,operator,false);
-    }
-
-    @Override
-    public VipAccount extend(UUID uuid, String username, long durationMillis,
-                             long now, String source, String operator) throws SQLException {
-        return updateWithAudit(uuid,username,-1,0L,now,ACTION_EXTEND,source,operator,true);
-    }
-
-    @Override
-    public VipAccount revoke(UUID uuid, String username,
-                             long now, String source, String operator) throws SQLException {
-        return updateWithAudit(uuid,username,0,0L,now,ACTION_REVOKE,source,operator,false);
-    }
-
-    private VipAccount updateWithAudit(UUID uuid, String username, int requestedLevel,
-                                       long requestedExpiresAt, long now, String action,
-                                       String source, String operator, boolean extend)
-            throws SQLException {
+    public List<VipGrantRecord> grant(UUID uuid, String username, int level, long durationMillis,
+                                      long now, String source, String operator) throws SQLException {
         Connection connection = pool.borrow();
         connection.setAutoCommit(false);
         try {
             ensureProfile(connection,uuid,username,now);
             updateUsername(connection,uuid,username,now);
-            VipAccount old = selectForUpdate(connection,uuid);
-            int newLevel;
-            long newExpiresAt;
-            if (extend) {
-                if (old.getVipLevel() <= 0 || old.getVipExpiresAt() <= now) {
-                    connection.rollback();
-                    return null;
-                }
-                newLevel = old.getVipLevel();
-                newExpiresAt = safeAdd(old.getVipExpiresAt(),requestedExpiresAt);
-            } else {
-                newLevel = requestedLevel;
-                newExpiresAt = requestedExpiresAt;
-            }
-            updateVip(connection,uuid,newLevel,newExpiresAt,now);
-            insertAudit(connection,old,action,newLevel,newExpiresAt,source,operator,now);
+            VipGrantRecord old = selectGrantForUpdate(connection,uuid,level);
+            long insertedExpiry = safeAdd(now,durationMillis);
+            upsertGrantExtend(connection,uuid,username,level,insertedExpiry,now,durationMillis,now,
+                    source,operator);
+            VipGrantRecord updated = selectGrantForUpdate(connection,uuid,level);
+            insertAudit(connection,uuid,username,ACTION_GRANT,old,updated,source,operator,now);
+            syncProfileMirror(connection,uuid,now);
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
             connection.commit();
-            return new VipAccount(uuid,username,newLevel,newExpiresAt,now);
+            return active;
+        } catch (SQLException e) {
+            rollbackQuietly(connection);
+            throw e;
+        } finally {
+            restoreAutoCommit(connection);
+            pool.release(connection);
+        }
+    }
+
+    @Override
+    public List<VipGrantRecord> set(UUID uuid, String username, int level, long expiresAt,
+                                    long now, String source, String operator) throws SQLException {
+        Connection connection = pool.borrow();
+        connection.setAutoCommit(false);
+        try {
+            ensureProfile(connection,uuid,username,now);
+            updateUsername(connection,uuid,username,now);
+            VipGrantRecord old = selectGrantForUpdate(connection,uuid,level);
+            upsertGrantSet(connection,uuid,username,level,expiresAt,now,source,operator);
+            VipGrantRecord updated = selectGrantForUpdate(connection,uuid,level);
+            insertAudit(connection,uuid,username,ACTION_SET,old,updated,source,operator,now);
+            syncProfileMirror(connection,uuid,now);
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
+            connection.commit();
+            return active;
+        } catch (SQLException e) {
+            rollbackQuietly(connection);
+            throw e;
+        } finally {
+            restoreAutoCommit(connection);
+            pool.release(connection);
+        }
+    }
+    @Override
+    public List<VipGrantRecord> extend(UUID uuid, String username, long durationMillis,
+                                       long now, String source, String operator) throws SQLException {
+        Connection connection = pool.borrow();
+        connection.setAutoCommit(false);
+        try {
+            ensureProfile(connection,uuid,username,now);
+            updateUsername(connection,uuid,username,now);
+            VipGrantRecord current = selectCurrentForUpdate(connection,uuid,now);
+            if (current == null) {
+                connection.rollback();
+                return null;
+            }
+            long base = Math.max(now,current.getExpiresAt());
+            long newExpiry = safeAdd(base,durationMillis);
+            updateGrantExpiry(connection,uuid,current.getLevel(),newExpiry,now);
+            VipGrantRecord updated = new VipGrantRecord(uuid,username,current.getLevel(),
+                    newExpiry,source,now);
+            insertAudit(connection,uuid,username,ACTION_EXTEND,current,updated,source,operator,now);
+            syncProfileMirror(connection,uuid,now);
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
+            connection.commit();
+            return active;
+        } catch (SQLException e) {
+            rollbackQuietly(connection);
+            throw e;
+        } finally {
+            restoreAutoCommit(connection);
+            pool.release(connection);
+        }
+    }
+
+    @Override
+    public List<VipGrantRecord> revoke(UUID uuid, String username,
+                                       long now, String source, String operator) throws SQLException {
+        Connection connection = pool.borrow();
+        connection.setAutoCommit(false);
+        try {
+            ensureProfile(connection,uuid,username,now);
+            updateUsername(connection,uuid,username,now);
+            VipGrantRecord current = selectCurrentForUpdate(connection,uuid,now);
+            if (current != null) {
+                deleteGrant(connection,uuid,current.getLevel());
+                insertAudit(connection,uuid,username,ACTION_REVOKE,current,null,source,operator,now);
+            }
+            syncProfileMirror(connection,uuid,now);
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
+            connection.commit();
+            return active;
+        } catch (SQLException e) {
+            rollbackQuietly(connection);
+            throw e;
+        } finally {
+            restoreAutoCommit(connection);
+            pool.release(connection);
+        }
+    }
+
+    @Override
+    public List<VipGrantRecord> revokeLevel(UUID uuid, String username, int level,
+                                            long now, String source, String operator) throws SQLException {
+        Connection connection = pool.borrow();
+        connection.setAutoCommit(false);
+        try {
+            ensureProfile(connection,uuid,username,now);
+            updateUsername(connection,uuid,username,now);
+            VipGrantRecord old = selectGrantForUpdate(connection,uuid,level);
+            if (old != null) {
+                deleteGrant(connection,uuid,level);
+                insertAudit(connection,uuid,username,ACTION_REVOKE,old,null,source,operator,now);
+            }
+            syncProfileMirror(connection,uuid,now);
+            List<VipGrantRecord> active = selectActive(connection,uuid,now);
+            connection.commit();
+            return active;
         } catch (SQLException e) {
             rollbackQuietly(connection);
             throw e;
@@ -220,21 +329,18 @@ public final class MySqlVipRepository implements VipRepository {
     }
 
     @Override
-    public int expireDue(long now) throws SQLException {
+    public int synchronizeExpiredProfiles(long now) throws SQLException {
         Connection connection = pool.borrow();
         connection.setAutoCommit(false);
         try {
-            List<VipAccount> due = selectDue(connection,now);
-            if (due.isEmpty()) {
-                connection.commit();
-                return 0;
-            }
-            for (VipAccount account : due) {
-                updateVip(connection,account.getUuid(),0,0L,now);
-                insertAudit(connection,account,ACTION_EXPIRE,0,0L,"system","system",now);
+            List<VipGrantRecord> expired = selectExpiredProfiles(connection,now);
+            for (VipGrantRecord old : expired) {
+                VipGrantRecord current = syncProfileMirror(connection,old.getUuid(),now);
+                insertAudit(connection,old.getUuid(),old.getUsername(),ACTION_EXPIRE,old,current,
+                        "system","system",now);
             }
             connection.commit();
-            return due.size();
+            return expired.size();
         } catch (SQLException e) {
             rollbackQuietly(connection);
             throw e;
@@ -279,42 +385,20 @@ public final class MySqlVipRepository implements VipRepository {
         }
     }
 
-    private VipAccount selectForUpdate(Connection connection, UUID uuid) throws SQLException {
+    private List<VipGrantRecord> selectActive(Connection connection, UUID uuid, long now)
+            throws SQLException {
         PreparedStatement statement = connection.prepareStatement(
-                "SELECT `username`,`vip_level`,`vip_expires_at`,`updated_at` FROM `"
-                        + profileTable + "` WHERE `uuid`=? FOR UPDATE");
+                "SELECT `username`,`vip_level`,`expires_at`,`source`,`updated_at` FROM `"
+                        + grantTable + "` WHERE `uuid`=? AND `expires_at`>? "
+                        + "ORDER BY `vip_level` DESC, `expires_at` DESC");
+        List<VipGrantRecord> result = new ArrayList<VipGrantRecord>();
         try {
             statement.setString(1,uuid.toString());
-            ResultSet result = statement.executeQuery();
-            try {
-                if (!result.next()) {
-                    throw new SQLException("玩家资料不存在：" + uuid);
-                }
-                return new VipAccount(uuid,result.getString("username"),
-                        result.getInt("vip_level"),result.getLong("vip_expires_at"),
-                        result.getLong("updated_at"));
-            } finally {
-                closeQuietly(result);
-            }
-        } finally {
-            closeQuietly(statement);
-        }
-    }
-
-    private List<VipAccount> selectDue(Connection connection, long now) throws SQLException {
-        PreparedStatement statement = connection.prepareStatement(
-                "SELECT `uuid`,`username`,`vip_level`,`vip_expires_at`,`updated_at` FROM `"
-                        + profileTable + "` WHERE `vip_level`>0 AND `vip_expires_at`>0 "
-                        + "AND `vip_expires_at`<=? ORDER BY `vip_expires_at` LIMIT 500 FOR UPDATE");
-        List<VipAccount> result = new ArrayList<VipAccount>();
-        try {
-            statement.setLong(1,now);
+            statement.setLong(2,now);
             ResultSet rows = statement.executeQuery();
             try {
                 while (rows.next()) {
-                    result.add(new VipAccount(UUID.fromString(rows.getString("uuid")),
-                            rows.getString("username"),rows.getInt("vip_level"),
-                            rows.getLong("vip_expires_at"),rows.getLong("updated_at")));
+                    result.add(toRecord(uuid,rows));
                 }
             } finally {
                 closeQuietly(rows);
@@ -325,41 +409,209 @@ public final class MySqlVipRepository implements VipRepository {
         return result;
     }
 
-    private void updateVip(Connection connection, UUID uuid, int level, long expiresAt, long now)
+    private VipGrantRecord selectCurrentForUpdate(Connection connection, UUID uuid, long now)
             throws SQLException {
         PreparedStatement statement = connection.prepareStatement(
-                "UPDATE `" + profileTable + "` SET `vip_level`=?, `vip_expires_at`=?, `updated_at`=? "
-                        + "WHERE `uuid`=?");
+                "SELECT `username`,`vip_level`,`expires_at`,`source`,`updated_at` FROM `"
+                        + grantTable + "` WHERE `uuid`=? AND `expires_at`>? "
+                        + "ORDER BY `vip_level` DESC, `expires_at` DESC LIMIT 1 FOR UPDATE");
         try {
-            statement.setInt(1,level);
-            statement.setLong(2,expiresAt);
-            statement.setLong(3,now);
-            statement.setString(4,uuid.toString());
+            statement.setString(1,uuid.toString());
+            statement.setLong(2,now);
+            ResultSet rows = statement.executeQuery();
+            try {
+                return rows.next() ? toRecord(uuid,rows) : null;
+            } finally {
+                closeQuietly(rows);
+            }
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private VipGrantRecord selectGrantForUpdate(Connection connection, UUID uuid, int level)
+            throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "SELECT `username`,`vip_level`,`expires_at`,`source`,`updated_at` FROM `"
+                        + grantTable + "` WHERE `uuid`=? AND `vip_level`=? FOR UPDATE");
+        try {
+            statement.setString(1,uuid.toString());
+            statement.setInt(2,level);
+            ResultSet rows = statement.executeQuery();
+            try {
+                return rows.next() ? toRecord(uuid,rows) : null;
+            } finally {
+                closeQuietly(rows);
+            }
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private List<VipGrantRecord> selectExpiredProfiles(Connection connection, long now)
+            throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "SELECT `uuid`,`username`,`vip_level`,`vip_expires_at`,`updated_at` FROM `"
+                        + profileTable + "` WHERE `vip_level`>0 AND `vip_expires_at`>0 "
+                        + "AND `vip_expires_at`<=? ORDER BY `vip_expires_at` LIMIT 500 FOR UPDATE");
+        List<VipGrantRecord> result = new ArrayList<VipGrantRecord>();
+        try {
+            statement.setLong(1,now);
+            ResultSet rows = statement.executeQuery();
+            try {
+                while (rows.next()) {
+                    result.add(new VipGrantRecord(UUID.fromString(rows.getString("uuid")),
+                            rows.getString("username"),rows.getInt("vip_level"),
+                            rows.getLong("vip_expires_at"),"system",rows.getLong("updated_at")));
+                }
+            } finally {
+                closeQuietly(rows);
+            }
+        } finally {
+            closeQuietly(statement);
+        }
+        return result;
+    }
+
+    private void upsertGrantExtend(Connection connection, UUID uuid, String username, int level,
+                                   long insertedExpiry, long baseTime, long durationMillis, long now,
+                                   String source, String operator) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO `" + grantTable + "` "
+                        + "(`uuid`,`vip_level`,`username`,`expires_at`,`source`,`operator`,`created_at`,`updated_at`) "
+                        + "VALUES (?,?,?,?,?,?,?,?) "
+                        + "ON DUPLICATE KEY UPDATE "
+                        + "`expires_at`=GREATEST(`expires_at`,?)+?,"
+                        + "`username`=?,`source`=?,`operator`=?,`updated_at`=?");
+        try {
+            statement.setString(1,uuid.toString());
+            statement.setInt(2,level);
+            statement.setString(3,safeUsername(username));
+            statement.setLong(4,insertedExpiry);
+            statement.setString(5,safeSource(source));
+            statement.setString(6,safeSource(operator));
+            statement.setLong(7,now);
+            statement.setLong(8,now);
+            statement.setLong(9,baseTime);
+            statement.setLong(10,durationMillis);
+            statement.setString(11,safeUsername(username));
+            statement.setString(12,safeSource(source));
+            statement.setString(13,safeSource(operator));
+            statement.setLong(14,now);
             statement.executeUpdate();
         } finally {
             closeQuietly(statement);
         }
     }
 
-    private void insertAudit(Connection connection, VipAccount old, String action,
-                             int newLevel, long newExpiresAt, String source, String operator,
-                             long now) throws SQLException {
+    private void upsertGrantSet(Connection connection, UUID uuid, String username, int level,
+                                long expiresAt, long now, String source, String operator)
+            throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO `" + grantTable + "` "
+                        + "(`uuid`,`vip_level`,`username`,`expires_at`,`source`,`operator`,`created_at`,`updated_at`) "
+                        + "VALUES (?,?,?,?,?,?,?,?) "
+                        + "ON DUPLICATE KEY UPDATE "
+                        + "`expires_at`=?,`username`=?,`source`=?,`operator`=?,`updated_at`=?");
+        try {
+            statement.setString(1,uuid.toString());
+            statement.setInt(2,level);
+            statement.setString(3,safeUsername(username));
+            statement.setLong(4,expiresAt);
+            statement.setString(5,safeSource(source));
+            statement.setString(6,safeSource(operator));
+            statement.setLong(7,now);
+            statement.setLong(8,now);
+            statement.setLong(9,expiresAt);
+            statement.setString(10,safeUsername(username));
+            statement.setString(11,safeSource(source));
+            statement.setString(12,safeSource(operator));
+            statement.setLong(13,now);
+            statement.executeUpdate();
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private void updateGrantExpiry(Connection connection, UUID uuid, int level,
+                                   long expiresAt, long now) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "UPDATE `" + grantTable + "` SET `expires_at`=?, `updated_at`=? "
+                        + "WHERE `uuid`=? AND `vip_level`=?");
+        try {
+            statement.setLong(1,expiresAt);
+            statement.setLong(2,now);
+            statement.setString(3,uuid.toString());
+            statement.setInt(4,level);
+            statement.executeUpdate();
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private void deleteGrant(Connection connection, UUID uuid, int level) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(
+                "DELETE FROM `" + grantTable + "` WHERE `uuid`=? AND `vip_level`=?");
+        try {
+            statement.setString(1,uuid.toString());
+            statement.setInt(2,level);
+            statement.executeUpdate();
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private VipGrantRecord syncProfileMirror(Connection connection, UUID uuid, long now)
+            throws SQLException {
+        VipGrantRecord current = selectCurrentForUpdate(connection,uuid,now);
+        PreparedStatement statement = connection.prepareStatement(
+                "UPDATE `" + profileTable + "` SET `vip_level`=?, `vip_expires_at`=?, `updated_at`=? "
+                        + "WHERE `uuid`=?");
+        try {
+            statement.setInt(1,current == null ? 0 : current.getLevel());
+            statement.setLong(2,current == null ? 0L : current.getExpiresAt());
+            statement.setLong(3,now);
+            statement.setString(4,uuid.toString());
+            statement.executeUpdate();
+        } finally {
+            closeQuietly(statement);
+        }
+        return current;
+    }
+
+    private void insertAudit(Connection connection, UUID uuid, String username, String action,
+                             VipGrantRecord old, VipGrantRecord updated,
+                             String source, String operator, long now) throws SQLException {
         PreparedStatement statement = connection.prepareStatement(
                 "INSERT INTO `" + auditTable + "` "
                         + "(`uuid`,`username`,`action`,`old_level`,`new_level`,`old_expires_at`,"
                         + "`new_expires_at`,`source`,`operator`,`created_at`) VALUES (?,?,?,?,?,?,?,?,?,?)");
         try {
-            statement.setString(1,old.getUuid().toString());
-            statement.setString(2,safeUsername(old.getUsername()));
+            statement.setString(1,uuid.toString());
+            statement.setString(2,safeUsername(username));
             statement.setString(3,action);
-            statement.setInt(4,old.getVipLevel());
-            statement.setInt(5,newLevel);
-            statement.setLong(6,old.getVipExpiresAt());
-            statement.setLong(7,newExpiresAt);
+            statement.setInt(4,old == null ? 0 : old.getLevel());
+            statement.setInt(5,updated == null ? 0 : updated.getLevel());
+            statement.setLong(6,old == null ? 0L : old.getExpiresAt());
+            statement.setLong(7,updated == null ? 0L : updated.getExpiresAt());
             statement.setString(8,safeSource(source));
             statement.setString(9,safeSource(operator));
             statement.setLong(10,now);
             statement.executeUpdate();
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private VipGrantRecord toRecord(UUID uuid, ResultSet row) throws SQLException {
+        return new VipGrantRecord(uuid,row.getString("username"),row.getInt("vip_level"),
+                row.getLong("expires_at"),row.getString("source"),row.getLong("updated_at"));
+    }
+
+    private void execute(Connection connection, String sql) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(sql);
+        try {
+            statement.execute();
         } finally {
             closeQuietly(statement);
         }

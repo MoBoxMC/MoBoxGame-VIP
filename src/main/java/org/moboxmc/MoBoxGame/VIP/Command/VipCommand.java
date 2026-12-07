@@ -10,6 +10,7 @@ import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Util.TimeUtil;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardCode;
 import org.moboxmc.MoBoxGame.VIP.API.VipDailyRewardResult;
+import org.moboxmc.MoBoxGame.VIP.API.VipGrant;
 import org.moboxmc.MoBoxGame.VIP.API.VipLevel;
 import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
 import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
@@ -118,6 +119,20 @@ public final class VipCommand implements CommandExecutor, TabCompleter {
                             ? "vip.status.join-full-yes" : "vip.status.join-full-no"));
                     values.put("priority",String.valueOf(service.getQueuePriority(player.getUniqueId())));
                     player.sendMessage(messages.get("vip.status.priority",values));
+                    List<VipGrant> grants = service.getActiveGrants(player.getUniqueId());
+                    if (!grants.isEmpty()) {
+                        player.sendMessage(messages.get("vip.status.grants-header"));
+                        for (VipGrant grant : grants) {
+                            VipLevel grantLevel = service.getLevel(grant.getLevel());
+                            values.put("level",String.valueOf(grant.getLevel()));
+                            values.put("display",grantLevel == null
+                                    ? String.valueOf(grant.getLevel()) : grantLevel.getDisplayName());
+                            values.put("expiry",TimeFormats.formatDateTime(grant.getExpiresAt(),
+                                    plugin.getSettings().getDateTimePattern(),plugin.getZoneId()));
+                            values.put("remaining",TimeUtil.formatDuration(grant.getRemainingMillis(now)));
+                            player.sendMessage(messages.get("vip.status.grant-line",values));
+                        }
+                    }
                     if (plugin.isDailyRewardEnabled() && level != null && level.hasDailyReward()) {
                         player.sendMessage(messages.get("vip.status.daily-ready"));
                     } else {

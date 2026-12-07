@@ -160,6 +160,10 @@ public final class DatabaseSettings {
         return tablePrefix + "player_profile";
     }
 
+    public String getGrantTable() {
+        return tablePrefix + "vip_grant";
+    }
+
     public String getDailyRewardTable() {
         return tablePrefix + "vip_daily_reward";
     }

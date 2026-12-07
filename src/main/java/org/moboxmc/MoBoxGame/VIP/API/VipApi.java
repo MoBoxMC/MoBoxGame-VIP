@@ -1,5 +1,6 @@
 package org.moboxmc.MoBoxGame.VIP.API;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -14,10 +15,11 @@ import java.util.concurrent.CompletableFuture;
  */
 public interface VipApi {
     /** API 版本。公共方法发生不兼容变更时递增。 */
-    String API_VERSION = "1";
+    String API_VERSION = "2";
 
     /**
-     * 获取当前缓存的 VIP 状态。未知玩家返回等级 0 的空状态。
+     * 获取当前生效 VIP 状态。多个等级同时有效时返回等级最高者；同级取到期最晚者。
+     * 未知玩家返回等级 0 的空状态。
      */
     VipStatus getStatus(UUID uuid);
 
@@ -27,9 +29,19 @@ public interface VipApi {
     VipLevel getLevel(int level);
 
     /**
-     * 从 MySQL 加载或刷新玩家状态。完成后会更新缓存，并尝试同步 LuckPerms。
+     * 从 MySQL 加载或刷新当前玩家状态。完成后会更新缓存，并尝试同步 LuckPerms。
      */
     CompletableFuture<VipStatus> load(UUID uuid, String username);
+
+    /**
+     * 获取全部当前有效的 VIP 授予记录，按等级从高到低、同级按到期时间从晚到早排序。
+     */
+    List<VipGrant> getActiveGrants(UUID uuid);
+
+    /**
+     * 从 MySQL 加载全部有效 VIP 授予记录并刷新缓存。
+     */
+    CompletableFuture<List<VipGrant>> loadActiveGrants(UUID uuid, String username);
 
     /**
      * 当前有效 VIP 加成倍率；非 VIP 返回 1.0。
@@ -60,31 +72,39 @@ public interface VipApi {
     int getQueuePriority(UUID uuid);
 
     /**
-     * 直接设置 VIP 等级与到期时间。到期时间使用 Unix 毫秒时间戳。
+     * 直接设置指定等级与到期时间。到期时间使用 Unix 毫秒时间戳。
+     * 等级 0 等价于撤销当前生效等级。
      */
     CompletableFuture<VipOperationResult> set(UUID uuid, String username, int level,
                                                long expiresAt, String source, String operator);
 
     /**
-     * 授予 VIP，并从当前时间开始计算持续时间。
+     * 授予指定等级 VIP。同级已有记录时从当前时间与现有到期时间较晚者开始延长；
+     * 不同等级互不吞并。
      */
     CompletableFuture<VipOperationResult> grant(UUID uuid, String username, int level,
                                                  long durationMillis, String source, String operator);
 
     /**
-     * 延长当前有效 VIP。已过期或非 VIP 返回 NOT_ACTIVE。
+     * 延长当前生效等级。已过期或没有有效 VIP 返回 NOT_ACTIVE。
      */
     CompletableFuture<VipOperationResult> extend(UUID uuid, String username,
                                                   long durationMillis, String source, String operator);
 
     /**
-     * 撤销 VIP 并降级到配置的默认 LuckPerms 组。
+     * 撤销当前生效等级；若仍有低级 VIP，会自动回退并同步 LuckPerms。
      */
     CompletableFuture<VipOperationResult> revoke(UUID uuid, String username,
                                                   String source, String operator);
 
     /**
-     * 领取当前有效等级的每日奖励。领取成功后奖励命令会在主线程执行。
+     * 撤销指定等级；若撤销的是当前生效等级，会自动回退到剩余最高等级。
+     */
+    CompletableFuture<VipOperationResult> revokeLevel(UUID uuid, String username, int level,
+                                                       String source, String operator);
+
+    /**
+     * 领取当前生效等级的每日奖励。领取成功后奖励命令会在主线程执行。
      */
     CompletableFuture<VipDailyRewardResult> claimDailyReward(UUID uuid, String username);
 

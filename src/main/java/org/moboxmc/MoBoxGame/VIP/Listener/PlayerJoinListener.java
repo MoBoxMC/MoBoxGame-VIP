@@ -74,13 +74,13 @@ public final class PlayerJoinListener implements Listener {
                     VipLevel level = service.getLevel(status.getLevel());
                     Map<String,Object> values = new HashMap<String,Object>();
                     values.put("display",level == null ? "VIP" : level.getDisplayName());
+                    values.put("expiry",TimeFormats.formatDateTime(status.getExpiresAt(),
+                            plugin.getSettings().getDateTimePattern(),plugin.getZoneId()));
                     values.put("remaining",TimeUtil.formatDuration(status.getRemainingMillis(now)));
                     values.put("multiplier",TimeFormats.formatMultiplier(
                             service.getMultiplier(player.getUniqueId()),
                             plugin.getSettings().getMultiplierPattern()));
                     player.sendMessage(messages.prefix() + messages.get("vip.join.active",values));
-                } else {
-                    player.sendMessage(messages.getWithPrefix("vip.join.inactive"));
                 }
             }
         },20L);

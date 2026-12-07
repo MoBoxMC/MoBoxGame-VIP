@@ -40,11 +40,14 @@ vip:
     priority: "&7优先队列：&f{priority}"
     daily-ready: "&7每日奖励：&a可领取，使用 &f/vip reward"
     daily-disabled: "&7每日奖励：&8未启用"
+    grants-header: "&7全部有效 VIP 记录："
+    grant-line: "&7- &f{display} &7到期：&f{expiry} &7(剩余 {remaining})"
     footer: "&b&m--------------------------------"
   join:
-    active: "&a你好，{display}！VIP 剩余 {remaining}，当前加成 {multiplier}x。"
+    active: "&a你好，{display}！到期时间：{expiry}，剩余 {remaining}，当前加成 {multiplier}x。"
+    # 已废弃：插件不再在玩家没有有效 VIP 时发送该消息，仅保留键以兼容旧消息文件。
     inactive: "&7你当前没有有效 VIP，可使用 &f/vip &7查看状态。"
-  expired: "&e你的 VIP 已到期，权限组已降级为默认组。"
+  expired: "&e你的最高等级 VIP 已到期，当前生效等级已自动回退。"
   reloaded: "&a在线玩家 VIP 权限组已重新同步"
 
 daily:
@@ -63,7 +66,7 @@ admin:
     - "&f/vipadmin set <玩家|UUID> <等级> <到期时间戳> [来源]"
     - "&f/vipadmin grant <玩家|UUID> <等级> <时间> [来源]"
     - "&f/vipadmin extend <玩家|UUID> <时间> [来源]"
-    - "&f/vipadmin revoke <玩家|UUID> [来源]"
+    - "&f/vipadmin revoke <玩家|UUID> [等级] [来源]"
     - "&f/vipadmin reload &7- 热重载等级、消息和安全配置"
     - "&b&m--------------------------------"
   info:
@@ -75,10 +78,13 @@ admin:
     expires-text: "&7到期时间：&f{expiry}"
     active: "&7有效状态：&f{active}"
     updated-at: "&7更新时间：&f{updatedAt}"
-  grant-success: "&a已授予 &f{player} &a等级 {level}，到期：&f{expiry}"
+    grants-header: "&7全部有效 VIP："
+    grant-line: "&7- &f{display} &7到期：&f{expiry}"
+  grant-success: "&a已授予/延长 &f{player} &aVIP 等级 {level}，当前到期：&f{expiry}"
   set-success: "&a已设置 &f{player} &aVIP 等级 {level}，到期：&f{expiry}"
   extend-success: "&a已延长 &f{player} &aVIP，到期：&f{expiry}"
-  revoke-success: "&a已撤销 &f{player} &a的 VIP，权限组将降级到默认组"
+  revoke-success: "&a已撤销 &f{player} &a的当前生效 VIP，剩余等级会自动回退"
+  revoke-level-success: "&a已撤销 &f{player} &a的 VIP 等级 {revokedLevel}"
   not-active: "&e玩家 &f{0} &e当前没有有效 VIP，无法延长"
   target-not-found: "&c找不到玩家：{0}"
   source: "&7本次来源：&f{source}"

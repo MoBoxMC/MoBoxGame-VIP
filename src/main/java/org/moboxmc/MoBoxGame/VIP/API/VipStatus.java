@@ -3,7 +3,9 @@ package org.moboxmc.MoBoxGame.VIP.API;
 import java.util.UUID;
 
 /**
- * 玩家 VIP 状态快照。
+ * 当前生效 VIP 状态快照。
+ *
+ * <p>多个等级同时有效时代表等级最高者；同级取到期时间最晚者。</p>
  */
 public final class VipStatus {
     private final UUID uuid;
