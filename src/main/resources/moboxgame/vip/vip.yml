@@ -10,7 +10,8 @@
 # 1 VIP（蓝色）        2 VIP+（金色）       3 SVIP（橙色）
 # 4 SVIP+（蓝色）      5 MVP（金色）        6 MVP+（橙色）
 # 等级 1-3 的编号与旧版单等级/三等级数据保持兼容，4-6 为新增档位。
-# Spigot 1.8.8 没有独立橙色，SVIP/MVP+ 使用 &e 近似橙色，VIP+/MVP 使用 &6 金色。
+# 颜色与生产 LuckPerms 前缀一致：VIP &9、VIP+ &e、SVIP &6、SVIP+ &b、MVP &e、MVP+ &6。
+# Spigot 1.8.8 色码中 &e 为浅金/黄色，&6 为深金/橙色，&b 为浅蓝。
 #
 # 第一版只保留等级、显示名、LuckPerms 组和扩展位：
 # multiplier 全部为 1.0，queue-priority 全部为 0，join-full 全部为 false，
@@ -54,7 +55,7 @@ levels:
   # 等级 2：VIP+（金色）
   2:
     key: "vip_plus"
-    display-name: "&6VIP+"
+    display-name: "&eVIP+"
     group: "vip_plus"
     multiplier: 1.0
     queue-priority: 0
@@ -68,7 +69,7 @@ levels:
   # 等级 3：SVIP（橙色）
   3:
     key: "svip"
-    display-name: "&eSVIP"
+    display-name: "&6SVIP"
     group: "svip"
     multiplier: 1.0
     queue-priority: 0
@@ -82,7 +83,7 @@ levels:
   # 等级 4：SVIP+（蓝色）
   4:
     key: "svip_plus"
-    display-name: "&9SVIP+"
+    display-name: "&bSVIP+"
     group: "svip_plus"
     multiplier: 1.0
     queue-priority: 0
@@ -96,7 +97,7 @@ levels:
   # 等级 5：MVP（金色）
   5:
     key: "mvp"
-    display-name: "&6MVP"
+    display-name: "&eMVP"
     group: "mvp"
     multiplier: 1.0
     queue-priority: 0
@@ -110,7 +111,7 @@ levels:
   # 等级 6：MVP+（橙色）
   6:
     key: "mvp_plus"
-    display-name: "&eMVP+"
+    display-name: "&6MVP+"
     group: "mvp_plus"
     multiplier: 1.0
     queue-priority: 0

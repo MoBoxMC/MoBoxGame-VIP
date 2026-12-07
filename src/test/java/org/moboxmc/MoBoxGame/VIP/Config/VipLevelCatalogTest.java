@@ -31,11 +31,11 @@ public class VipLevelCatalogTest {
         assertEquals(VipApi.DEFAULT_LEVEL_COUNT,catalog.getLevels().size());
         assertEquals(6,catalog.getMaxLevel());
         assertLevel(catalog,1,"vip","&9VIP","vip");
-        assertLevel(catalog,2,"vip_plus","&6VIP+","vip_plus");
-        assertLevel(catalog,3,"svip","&eSVIP","svip");
-        assertLevel(catalog,4,"svip_plus","&9SVIP+","svip_plus");
-        assertLevel(catalog,5,"mvp","&6MVP","mvp");
-        assertLevel(catalog,6,"mvp_plus","&eMVP+","mvp_plus");
+        assertLevel(catalog,2,"vip_plus","&eVIP+","vip_plus");
+        assertLevel(catalog,3,"svip","&6SVIP","svip");
+        assertLevel(catalog,4,"svip_plus","&bSVIP+","svip_plus");
+        assertLevel(catalog,5,"mvp","&eMVP","mvp");
+        assertLevel(catalog,6,"mvp_plus","&6MVP+","mvp_plus");
         assertTrue(catalog.getManagedGroups().contains("vip"));
         assertTrue(catalog.getManagedGroups().contains("mvp_plus"));
     }

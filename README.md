@@ -33,15 +33,15 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 
 | 等级 | 显示名 | 默认 LuckPerms 组 | 默认颜色 |
 |---|---|---|---|
-| 1 | VIP | `vip` | 蓝色 |
-| 2 | VIP+ | `vip_plus` | 金色 |
-| 3 | SVIP | `svip` | 橙色 |
-| 4 | SVIP+ | `svip_plus` | 蓝色 |
-| 5 | MVP | `mvp` | 金色 |
-| 6 | MVP+ | `mvp_plus` | 橙色 |
+| 1 | VIP | `vip` | 蓝色 `&9` |
+| 2 | VIP+ | `vip_plus` | 金色 `&e` |
+| 3 | SVIP | `svip` | 橙色 `&6` |
+| 4 | SVIP+ | `svip_plus` | 蓝色 `&b` |
+| 5 | MVP | `mvp` | 金色 `&e` |
+| 6 | MVP+ | `mvp_plus` | 橙色 `&6` |
 | 非 VIP / 已过期 | - | `default` | - |
 
-Spigot 1.8.8 没有独立橙色，默认模板使用 `&e` 近似橙色；金色使用 `&6`。
+颜色码与生产 LuckPerms 前缀一致。Spigot 1.8.8 中 `&e` 为浅金/黄色，`&6` 为深金/橙色，`&b` 为浅蓝。
 
 第一版六个等级只保留等级、显示名、LuckPerms 组和后续扩展位。默认倍率全部为 `1.0`、优先队列为 `0`、不允许满房加入、每日奖励为空并关闭。
 
@@ -79,11 +79,11 @@ Spigot 1.8.8 没有独立橙色，默认模板使用 `&e` 近似橙色；金色�
 | 等级 | `key` | `group` | `display-name` |
 |---|---|---|---|
 | 1 | `vip` | `vip` | `&9VIP` |
-| 2 | `vip_plus` | `vip_plus` | `&6VIP+` |
-| 3 | `svip` | `svip` | `&eSVIP` |
-| 4 | `svip_plus` | `svip_plus` | `&9SVIP+` |
-| 5 | `mvp` | `mvp` | `&6MVP` |
-| 6 | `mvp_plus` | `mvp_plus` | `&eMVP+` |
+| 2 | `vip_plus` | `vip_plus` | `&eVIP+` |
+| 3 | `svip` | `svip` | `&6SVIP` |
+| 4 | `svip_plus` | `svip_plus` | `&bSVIP+` |
+| 5 | `mvp` | `mvp` | `&eMVP` |
+| 6 | `mvp_plus` | `mvp_plus` | `&6MVP+` |
 
 单档配置示例：
 
