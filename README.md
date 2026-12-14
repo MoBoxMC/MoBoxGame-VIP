@@ -65,16 +65,12 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 六档默认按以下父组关系逐级继承：
 
 ```text
-vip_plus -> vip
-svip -> vip_plus
-svip_plus -> svip
-mvp -> svip_plus
-mvp_plus -> mvp
+mvp_plus -> mvp -> svip_plus -> svip -> vip_plus -> vip -> default
 ```
 
-高档组自动继承所有低级组的权限，不需要在多个组重复配置业务权限。VIP 插件只同步玩家当前生效组和主组，不会修改 LuckPerms 组之间的继承关系。
+所有 VIP 档位都会逐级继承 `default` 普通玩家组的权限，`default` 不继承任何 VIP 组。高档组自动继承所有低级组及 `default` 的权限，不需要在多个组重复配置业务权限。VIP 插件只同步玩家当前生效组和主组，不会修改 LuckPerms 组之间的继承关系。
 
-当前六档仅保留默认等级、显示名、LuckPerms 组和继承关系，具体业务权限节点暂未分配；后续由管理员按统一权限表配置，基础权限授予 `vip` 后，高档会自动继承。
+当前六档仅保留默认等级、显示名、LuckPerms 组和继承关系，具体业务权限节点暂未分配；后续由管理员按统一权限表配置，普通玩家通用权限授予 `default`，VIP 专属基础权限授予 `vip`，高档会自动继承。
 
 同步规则：
 
