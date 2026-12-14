@@ -60,6 +60,22 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 
 需要优先队列或满房加入时，再按运营方案额外授予 `moboxgame.vip.priority` 或 `moboxgame.vip.joinfull`。
 
+### 六档权限继承
+
+六档默认按以下父组关系逐级继承：
+
+```text
+vip_plus -> vip
+svip -> vip_plus
+svip_plus -> svip
+mvp -> svip_plus
+mvp_plus -> mvp
+```
+
+高档组自动继承所有低级组的权限，不需要在多个组重复配置业务权限。VIP 插件只同步玩家当前生效组和主组，不会修改 LuckPerms 组之间的继承关系。
+
+当前六档仅保留默认等级、显示名、LuckPerms 组和继承关系，具体业务权限节点暂未分配；后续由管理员按统一权限表配置，基础权限授予 `vip` 后，高档会自动继承。
+
 同步规则：
 
 - 同一玩家可以同时拥有多个不同 VIP 等级，每个等级独立计算到期时间。
