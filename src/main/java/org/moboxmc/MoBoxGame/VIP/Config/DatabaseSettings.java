@@ -160,6 +160,18 @@ public final class DatabaseSettings {
         return tablePrefix + "player_profile";
     }
 
+    public String getAccountTable() {
+        return tablePrefix + "vip_account";
+    }
+
+    public String getBalanceTable() {
+        return tablePrefix + "vip_balance";
+    }
+
+    public String getDurationAuditTable() {
+        return tablePrefix + "vip_duration_audit";
+    }
+
     public String getGrantTable() {
         return tablePrefix + "vip_grant";
     }

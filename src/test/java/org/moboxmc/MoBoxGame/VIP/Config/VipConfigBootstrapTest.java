@@ -12,7 +12,10 @@ import org.moboxmc.MoBoxGame.VIP.API.VipApi;
 import org.moboxmc.MoBoxGame.VIP.PermissionNodes;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Scanner;
 
 import static org.junit.Assert.assertEquals;
@@ -51,13 +54,29 @@ public class VipConfigBootstrapTest {
         assertEquals(VipApi.DEFAULT_LEVEL_COUNT,catalog.getLevels().size());
         assertEquals(6,catalog.getMaxLevel());
         assertFalse(settings.isDailyRewardEnabled());
+        assertEquals(3600,settings.getSwitchCooldownSeconds());
         assertEquals("moboxgame",database.getDatabase());
         assertEquals("mg_",database.getTablePrefix());
 
         MessageService messages = new YamlMessageService(service.getMessages());
         assertTrue(messages.contains("vip.status.header"));
+        assertTrue(messages.contains("vip.switch.cooldown"));
+        assertTrue(messages.contains("admin.info.balance-line"));
         assertEquals("&b[MoBoxGame] &r",messages.raw("prefix"));
         assertPluginDependsOnSharedLib();
+    }
+
+    @Test
+    public void oldConfigMissingSwitchCooldownUsesDefault() throws Exception {
+        Path file = temporaryFolder.newFile("old-config.yml").toPath();
+        Files.write(file,Arrays.asList(
+                "config-version: 2"
+        ),StandardCharsets.UTF_8);
+
+        VipSettings settings = VipSettings.fromConfig(new YamlConfig(file));
+
+        assertEquals(3600,settings.getSwitchCooldownSeconds());
+        assertEquals(3600000L,settings.getSwitchCooldownMillis());
     }
 
     private void assertPluginDependsOnSharedLib() {

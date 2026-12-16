@@ -9,11 +9,11 @@ softdepend: [LuckPerms]
 commands:
   vip:
     description: 查看 VIP 状态并领取每日奖励
-    usage: /vip [help|reward]
+    usage: /vip [help|reward|switch]
     aliases: [vipinfo]
   vipadmin:
     description: 管理玩家 VIP 数据
-    usage: /vipadmin <grant|set|extend|revoke|info|reload>
+    usage: /vipadmin <add|grant|set|extend|revoke|info|reload>
     aliases: [vipa]
 permissions:
   moboxgame.vip.use:

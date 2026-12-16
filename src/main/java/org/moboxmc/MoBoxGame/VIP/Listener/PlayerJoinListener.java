@@ -52,7 +52,9 @@ public final class PlayerJoinListener implements Listener {
                                 }
                             });
                         }
-                        if (plugin.getSettings().isAutoClaimDailyOnJoin() && status.isActive(System.currentTimeMillis())) {
+                        if (plugin.getSettings().isAutoClaimDailyOnJoin()
+                                && status.getActiveLevel() > 0
+                                && status.getRemainingMillis(status.getActiveLevel(),System.currentTimeMillis()) > 0L) {
                             service.claimDailyReward(player.getUniqueId(),player.getName());
                         }
                         if (plugin.getSettings().isShowStatusOnJoin()) {
@@ -70,13 +72,13 @@ public final class PlayerJoinListener implements Listener {
                     return;
                 }
                 long now = System.currentTimeMillis();
-                if (status.isActive(now)) {
-                    VipLevel level = service.getLevel(status.getLevel());
+                int activeLevel = status.getActiveLevel();
+                long remainingMillis = status.getRemainingMillis(activeLevel,now);
+                if (activeLevel > 0 && remainingMillis > 0L) {
+                    VipLevel level = service.getLevel(activeLevel);
                     Map<String,Object> values = new HashMap<String,Object>();
                     values.put("display",level == null ? "VIP" : level.getDisplayName());
-                    values.put("expiry",TimeFormats.formatDateTime(status.getExpiresAt(),
-                            plugin.getSettings().getDateTimePattern(),plugin.getZoneId()));
-                    values.put("remaining",TimeUtil.formatDuration(status.getRemainingMillis(now)));
+                    values.put("remaining",TimeUtil.formatDuration(remainingMillis));
                     values.put("multiplier",TimeFormats.formatMultiplier(
                             service.getMultiplier(player.getUniqueId()),
                             plugin.getSettings().getMultiplierPattern()));

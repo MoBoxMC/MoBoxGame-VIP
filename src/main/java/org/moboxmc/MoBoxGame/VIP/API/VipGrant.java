@@ -3,23 +3,40 @@ package org.moboxmc.MoBoxGame.VIP.API;
 import java.util.UUID;
 
 /**
- * 单条有效 VIP 授予记录。
+ * 单条 VIP 等级余额兼容快照。
  *
- * <p>同一玩家可以同时拥有多个不同等级，每条记录独立计算到期时间。</p>
+ * <p>API 3 的权威数据是 {@link VipStatus#getRemainingByLevel()}；本类继续供旧调用读取
+ * 各等级余额。旧到期时间 getter 仅返回展示投影，不作为存储或业务判断依据。</p>
  */
 public final class VipGrant {
     private final UUID uuid;
     private final int level;
-    private final long expiresAt;
+    private final long remainingMillis;
     private final String source;
     private final long updatedAt;
+    private final long snapshotAt;
+    private final boolean active;
 
-    public VipGrant(UUID uuid, int level, long expiresAt, String source, long updatedAt) {
+    public VipGrant(UUID uuid, int level, long remainingMillis, String source,
+                    long updatedAt, long snapshotAt, boolean active) {
         this.uuid = uuid;
         this.level = level;
-        this.expiresAt = expiresAt;
+        this.remainingMillis = Math.max(0L,remainingMillis);
         this.source = source == null ? "" : source;
         this.updatedAt = updatedAt;
+        this.snapshotAt = snapshotAt;
+        this.active = active;
+    }
+
+    /**
+     * 旧版绝对到期时间构造器兼容垫片。
+     *
+     * @deprecated 请使用以 remainingMillis 为核心的新构造器。
+     */
+    @Deprecated
+    public VipGrant(UUID uuid, int level, long expiresAt, String source, long updatedAt) {
+        this(uuid,level,expiresAt > updatedAt ? expiresAt - updatedAt : 0L,source,updatedAt,
+                updatedAt,true);
     }
 
     public UUID getUuid() {
@@ -30,8 +47,11 @@ public final class VipGrant {
         return level;
     }
 
-    public long getExpiresAt() {
-        return expiresAt;
+    /**
+     * 快照时刻的该等级剩余时长。
+     */
+    public long getRemainingMillis() {
+        return remainingMillis;
     }
 
     public String getSource() {
@@ -42,12 +62,44 @@ public final class VipGrant {
         return updatedAt;
     }
 
-    public boolean isActive(long now) {
-        return level > 0 && expiresAt > now;
+    /**
+     * 旧 API 兼容投影：按给定时刻返回该等级剩余时长。
+     *
+     * @deprecated 余额会随当前生效等级消耗，请优先读取 VipStatus。
+     */
+    @Deprecated
+    public long getRemainingMillis(long now) {
+        long remaining = remainingMillis;
+        if (!active || remaining <= 0L || snapshotAt <= 0L || now <= snapshotAt) {
+            return remaining;
+        }
+        long elapsed = now - snapshotAt;
+        return elapsed >= remaining ? 0L : remaining - elapsed;
     }
 
-    public long getRemainingMillis(long now) {
-        long remaining = expiresAt - now;
-        return remaining > 0L ? remaining : 0L;
+    /**
+     * 旧 API 兼容投影：返回快照时刻的投影到期时间。
+     *
+     * @deprecated 仅用于旧展示调用，不得作为存储或结算依据。
+     */
+    @Deprecated
+    public long getExpiresAt() {
+        if (level <= 0 || remainingMillis <= 0L) {
+            return 0L;
+        }
+        if (snapshotAt > Long.MAX_VALUE - remainingMillis) {
+            return Long.MAX_VALUE;
+        }
+        return snapshotAt + remainingMillis;
+    }
+
+    /**
+     * 旧 API 兼容判断。
+     *
+     * @deprecated 请使用 VipStatus 与剩余时长 API。
+     */
+    @Deprecated
+    public boolean isActive(long now) {
+        return level > 0 && getRemainingMillis(now) > 0L;
     }
 }

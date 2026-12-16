@@ -15,8 +15,8 @@ import org.moboxmc.MoBoxGame.VIP.API.VipOperationResult;
 import org.moboxmc.MoBoxGame.VIP.API.VipStatus;
 import org.moboxmc.MoBoxGame.VIP.Config.VipLevelCatalog;
 import org.moboxmc.MoBoxGame.VIP.Config.VipSettings;
-import org.moboxmc.MoBoxGame.VIP.Database.VipGrantRecord;
 import org.moboxmc.MoBoxGame.VIP.Database.VipRepository;
+import org.moboxmc.MoBoxGame.VIP.Domain.VipAccountState;
 import org.moboxmc.MoBoxGame.VIP.Integration.LuckPermsSync;
 import org.moboxmc.MoBoxGame.VIP.MoBoxGameVIP;
 import org.moboxmc.MoBoxGame.VIP.Util.TimeFormats;
@@ -25,7 +25,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +40,9 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * VIP 业务服务与公共 API 实现。
+ */
 public final class VipServiceImpl implements VipApi {
     private final MoBoxGameVIP plugin;
     private final VipRepository repository;
@@ -46,7 +51,7 @@ public final class VipServiceImpl implements VipApi {
     private final LibLogger logger;
     private final ExecutorService databaseExecutor;
     private final ScheduledExecutorService maintenanceExecutor;
-    private final ConcurrentMap<UUID,CachedVip> cache;
+    private final ConcurrentMap<UUID,VipAccountState> cache;
     private final AtomicBoolean refreshRunning;
     private volatile VipSettings settings;
     private volatile VipLevelCatalog catalog;
@@ -66,24 +71,32 @@ public final class VipServiceImpl implements VipApi {
         this.databaseExecutor = Executors.newFixedThreadPool(2,new NamedThreadFactory("MoBoxGame-VIP-DB"));
         this.maintenanceExecutor = Executors.newSingleThreadScheduledExecutor(
                 new NamedThreadFactory("MoBoxGame-VIP-Sync"));
-        this.cache = new ConcurrentHashMap<UUID,CachedVip>();
+        this.cache = new ConcurrentHashMap<UUID,VipAccountState>();
         this.refreshRunning = new AtomicBoolean(false);
     }
 
-    public void start() { scheduleMaintenance(); }
+    public void start() {
+        scheduleMaintenance();
+    }
 
     public void reload(VipSettings newSettings, VipLevelCatalog newCatalog) {
         this.settings = newSettings;
         this.catalog = newCatalog;
         this.zoneId = TimeFormats.parseZone(newSettings.getDailyRewardTimeZone());
-        if (this.luckPerms != null) { this.luckPerms.updateManagedGroups(newCatalog.getManagedGroups()); }
+        if (this.luckPerms != null) {
+            this.luckPerms.updateManagedGroups(newCatalog.getManagedGroups());
+        }
         scheduleMaintenance();
-        for (Player player : Bukkit.getOnlinePlayers()) { syncLuckPerms(player.getUniqueId()); }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            syncLuckPerms(player.getUniqueId());
+        }
     }
 
     public void shutdown() {
         ScheduledFuture<?> task = maintenanceTask;
-        if (task != null) { task.cancel(true); }
+        if (task != null) {
+            task.cancel(true);
+        }
         maintenanceExecutor.shutdownNow();
         databaseExecutor.shutdownNow();
         cache.clear();
@@ -91,38 +104,44 @@ public final class VipServiceImpl implements VipApi {
 
     private void scheduleMaintenance() {
         ScheduledFuture<?> previous = maintenanceTask;
-        if (previous != null) { previous.cancel(false); }
+        if (previous != null) {
+            previous.cancel(false);
+        }
         long interval = settings.getExpiryCheckIntervalSeconds();
         maintenanceTask = maintenanceExecutor.scheduleWithFixedDelay(new Runnable() {
-            @Override public void run() { refreshOnlineAndExpire(); }
+            @Override public void run() {
+                refreshOnlineAndExpire();
+            }
         },interval,interval,TimeUnit.SECONDS);
     }
     private void refreshOnlineAndExpire() {
-        if (!refreshRunning.compareAndSet(false,true)) { return; }
+        if (!refreshRunning.compareAndSet(false,true)) {
+            return;
+        }
         try {
             long now = System.currentTimeMillis();
-            try {
-                int changed = repository.synchronizeExpiredProfiles(now);
-                if (changed > 0) { logger.info("已同步 " + changed + " 个到期 VIP 兼容镜像"); }
-            } catch (Exception e) {
-                logger.error("检查 VIP 到期失败",e);
-            }
             Collection<? extends Player> online = Bukkit.getOnlinePlayers();
             for (Player player : online) {
                 UUID uuid = player.getUniqueId();
-                CachedVip oldEntry = cache.get(uuid);
-                VipStatus oldStatus = oldEntry == null ? null : oldEntry.getStatus(uuid);
+                VipAccountState oldState = cache.get(uuid);
+                int previousActive = oldState == null ? 0 : oldState.getActiveLevel();
+                long previousRemaining = oldState == null ? 0L : oldState.getRemaining(previousActive);
+                long elapsed = oldState == null ? 0L : Math.max(0L,now - oldState.getLastAccountedAt());
                 try {
-                    List<VipGrant> grants = toGrants(repository.loadActiveGrants(uuid,player.getName(),now));
-                    CachedVip newEntry = new CachedVip(player.getName(),grants,now);
-                    VipStatus newStatus = newEntry.getStatus(uuid);
-                    cache.put(uuid,newEntry);
-                    boolean expiredNow = oldStatus != null && oldStatus.getLevel() > 0
-                            && newStatus.getLevel() < oldStatus.getLevel();
-                    if (expiredNow) { notifyExpiry(player); }
-                    String oldGroup = groupFor(oldStatus,now);
+                    VipAccountState loaded = repository.loadAndSettle(uuid,player.getName(),now);
+                    cache.put(uuid,loaded);
+                    VipStatus newStatus = toStatus(loaded,now);
+                    boolean expiredNow = oldState != null && previousActive > 0
+                            && previousRemaining > 0L && previousRemaining <= elapsed
+                            && previousActive != loaded.getActiveLevel();
+                    if (expiredNow) {
+                        notifyExpiry(player);
+                    }
+                    String oldGroup = groupForLevel(previousActive);
                     String newGroup = groupFor(newStatus,now);
-                    if (!oldGroup.equalsIgnoreCase(newGroup)) { applyLuckPerms(uuid,newGroup); }
+                    if (!oldGroup.equalsIgnoreCase(newGroup)) {
+                        applyLuckPerms(uuid,newGroup);
+                    }
                 } catch (Exception e) {
                     logger.error("刷新在线玩家 VIP 失败：" + player.getName(),e);
                 }
@@ -133,143 +152,237 @@ public final class VipServiceImpl implements VipApi {
     }
 
     private void notifyExpiry(final Player player) {
-        if (!settings.isExpiryNotifyPlayer()) { return; }
+        if (!settings.isExpiryNotifyPlayer()) {
+            return;
+        }
         plugin.getServer().getScheduler().runTask(plugin,new Runnable() {
             @Override public void run() {
-                if (player.isOnline()) { player.sendMessage(messages.getWithPrefix("vip.expired")); }
+                if (player.isOnline()) {
+                    player.sendMessage(messages.getWithPrefix("vip.expired"));
+                }
             }
         });
     }
 
-    private CachedVip normalizedEntry(UUID uuid, long now) {
-        CachedVip entry = cache.get(uuid);
-        if (entry == null) { return null; }
-        List<VipGrant> active = VipGrantSelection.activeSorted(entry.getGrants(),now);
-        if (active.size() == entry.getGrants().size()) { return entry; }
-        return new CachedVip(entry.getUsername(),active,entry.getLoadedAt());
+    private VipAccountState projectedState(UUID uuid, long now) {
+        VipAccountState raw = cache.get(uuid);
+        return raw == null ? null : raw.settle(now);
     }
 
     @Override public VipStatus getStatus(UUID uuid) {
-        if (uuid == null) { return VipStatus.empty(null,""); }
-        CachedVip entry = normalizedEntry(uuid,System.currentTimeMillis());
-        return entry == null ? VipStatus.empty(uuid,"") : entry.getStatus(uuid);
-    }
-
-    @Override public VipLevel getLevel(int level) { return catalog.get(level); }
-
-    @Override public List<VipGrant> getActiveGrants(UUID uuid) {
-        if (uuid == null) { return Collections.emptyList(); }
-        CachedVip entry = normalizedEntry(uuid,System.currentTimeMillis());
-        return entry == null ? Collections.<VipGrant>emptyList() : entry.getGrants();
-    }
-
-    @Override public CompletableFuture<VipStatus> load(final UUID uuid, final String username) {
-        return loadEntry(uuid,username).thenApply(new java.util.function.Function<CachedVip,VipStatus>() {
-            @Override public VipStatus apply(CachedVip entry) {
-                cache.put(uuid,entry);
-                if (Bukkit.getPlayer(uuid) != null && settings.isSyncLuckPermsOnJoin()) { syncLuckPerms(uuid); }
-                return entry.getStatus(uuid);
-            }
-        });
-    }
-
-    @Override public CompletableFuture<List<VipGrant>> loadActiveGrants(final UUID uuid, final String username) {
-        return loadEntry(uuid,username).thenApply(new java.util.function.Function<CachedVip,List<VipGrant>>() {
-            @Override public List<VipGrant> apply(CachedVip entry) {
-                cache.put(uuid,entry);
-                return entry.getGrants();
-            }
-        });
-    }
-
-    private CompletableFuture<CachedVip> loadEntry(final UUID uuid, final String username) {
         if (uuid == null) {
-            CompletableFuture<CachedVip> failed = new CompletableFuture<CachedVip>();
+            return VipStatus.empty(null,"");
+        }
+        long now = System.currentTimeMillis();
+        VipAccountState projected = projectedState(uuid,now);
+        return projected == null ? VipStatus.empty(uuid,"") : toStatus(projected,now);
+    }
+
+    @Override public long getRemainingMillis(UUID uuid, int level) {
+        if (uuid == null || level <= 0) {
+            return 0L;
+        }
+        VipAccountState projected = projectedState(uuid,System.currentTimeMillis());
+        return projected == null ? 0L : projected.getRemaining(level);
+    }
+
+    @Override public VipLevel getLevel(int level) {
+        return catalog.get(level);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public List<VipGrant> getActiveGrants(UUID uuid) {
+        if (uuid == null) {
+            return Collections.emptyList();
+        }
+        long now = System.currentTimeMillis();
+        VipAccountState projected = projectedState(uuid,now);
+        if (projected == null || projected.getBalances().isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<VipGrant> grants = new ArrayList<VipGrant>();
+        for (VipAccountState.Balance balance : projected.getBalances().values()) {
+            grants.add(new VipGrant(uuid,balance.getLevel(),balance.getRemainingMillis(),
+                    balance.getSource(),balance.getUpdatedAt(),now,
+                    balance.getLevel() == projected.getActiveLevel()));
+        }
+        Collections.sort(grants,new Comparator<VipGrant>() {
+            @Override public int compare(VipGrant left, VipGrant right) {
+                int levelCompare = Integer.compare(right.getLevel(),left.getLevel());
+                if (levelCompare != 0) {
+                    return levelCompare;
+                }
+                return Long.compare(right.getRemainingMillis(),left.getRemainingMillis());
+            }
+        });
+        return Collections.unmodifiableList(grants);
+    }
+
+    @Override
+    public CompletableFuture<VipStatus> load(final UUID uuid, final String username) {
+        return loadEntry(uuid,username).thenApply(new java.util.function.Function<VipAccountState,VipStatus>() {
+            @Override public VipStatus apply(VipAccountState entry) {
+                cache.put(uuid,entry);
+                long now = System.currentTimeMillis();
+                if (Bukkit.getPlayer(uuid) != null && settings.isSyncLuckPermsOnJoin()) {
+                    syncLuckPerms(uuid);
+                }
+                return toStatus(entry.settle(now),now);
+            }
+        });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public CompletableFuture<List<VipGrant>> loadActiveGrants(final UUID uuid, final String username) {
+        return load(uuid,username).thenApply(new java.util.function.Function<VipStatus,List<VipGrant>>() {
+            @Override public List<VipGrant> apply(VipStatus ignored) {
+                return getActiveGrants(uuid);
+            }
+        });
+    }
+
+    private CompletableFuture<VipAccountState> loadEntry(final UUID uuid, final String username) {
+        if (uuid == null) {
+            CompletableFuture<VipAccountState> failed = new CompletableFuture<VipAccountState>();
             failed.completeExceptionally(new IllegalArgumentException("玩家 UUID 不能为空"));
             return failed;
         }
         final String safeName = username == null ? "" : username;
-        return CompletableFuture.supplyAsync(new java.util.function.Supplier<CachedVip>() {
-            @Override public CachedVip get() {
+        return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipAccountState>() {
+            @Override public VipAccountState get() {
                 try {
-                    long now = System.currentTimeMillis();
-                    List<VipGrant> grants = toGrants(repository.loadActiveGrants(uuid,safeName,now));
-                    return new CachedVip(safeName,grants,now);
+                    return repository.loadAndSettle(uuid,safeName,System.currentTimeMillis());
                 } catch (Exception e) {
                     throw new RuntimeException("加载 VIP 数据失败",e);
                 }
             }
         },databaseExecutor);
     }
+
     @Override public double getMultiplier(UUID uuid) {
+        long now = System.currentTimeMillis();
         VipStatus status = getStatus(uuid);
-        if (!status.isActive(System.currentTimeMillis())) { return 1.0D; }
-        VipLevel level = catalog.get(status.getLevel());
+        if (!isStatusActive(status,now)) {
+            return 1.0D;
+        }
+        VipLevel level = catalog.get(status.getActiveLevel());
         return level == null ? 1.0D : level.getMultiplier();
     }
 
-    @Override public double applyMultiplier(UUID uuid, double baseAmount) { return baseAmount * getMultiplier(uuid); }
+    @Override public double applyMultiplier(UUID uuid, double baseAmount) {
+        return baseAmount * getMultiplier(uuid);
+    }
 
     @Override public boolean hasJoinFull(UUID uuid) {
+        long now = System.currentTimeMillis();
         VipStatus status = getStatus(uuid);
-        if (!status.isActive(System.currentTimeMillis())) { return false; }
-        VipLevel level = catalog.get(status.getLevel());
-        if (level != null && level.isJoinFull()) { return true; }
+        if (!isStatusActive(status,now)) {
+            return false;
+        }
+        VipLevel level = catalog.get(status.getActiveLevel());
+        if (level != null && level.isJoinFull()) {
+            return true;
+        }
         Player player = Bukkit.getPlayer(uuid);
         return player != null && player.hasPermission(settings.getJoinFullPermission());
     }
 
     @Override public boolean hasPriorityQueue(UUID uuid) {
+        long now = System.currentTimeMillis();
         VipStatus status = getStatus(uuid);
-        return status.isActive(System.currentTimeMillis())
-                && catalog.get(status.getLevel()) != null
-                && catalog.get(status.getLevel()).getQueuePriority() > 0;
+        VipLevel level = catalog.get(status.getActiveLevel());
+        return isStatusActive(status,now) && level != null && level.getQueuePriority() > 0;
     }
 
     @Override public int getQueuePriority(UUID uuid) {
+        long now = System.currentTimeMillis();
         VipStatus status = getStatus(uuid);
-        if (!status.isActive(System.currentTimeMillis())) { return 0; }
-        VipLevel level = catalog.get(status.getLevel());
+        if (!isStatusActive(status,now)) {
+            return 0;
+        }
+        VipLevel level = catalog.get(status.getActiveLevel());
         return level == null ? 0 : level.getQueuePriority();
     }
 
-    @Override public CompletableFuture<VipOperationResult> set(final UUID uuid, final String username,
-                                                               final int level, final long expiresAt,
-                                                               final String source, final String operator) {
-        if (uuid == null) { return invalidPlayer(); }
-        long now = System.currentTimeMillis();
-        if (level < 0) { return invalidLevel(uuid); }
-        if (level > 0 && catalog.get(level) == null) { return invalidLevel(uuid); }
-        if (level > 0 && expiresAt <= now) {
-            return completedOperation(VipOperationResult.failure(VipOperationCode.INVALID_EXPIRY,getStatus(uuid),"到期时间无效"));
+    @Override
+    public CompletableFuture<VipOperationResult> set(final UUID uuid, final String username,
+                                                      final int level, final long remainingMillis,
+                                                      final String source, final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (level == 0) {
+            return revoke(uuid,username,source,operator);
+        }
+        if (level < 0 || catalog.get(level) == null) {
+            return invalidLevel(uuid);
+        }
+        if (remainingMillis < 0L) {
+            return invalidDuration(uuid);
         }
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
             @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
                 try {
-                    if (level == 0) {
-                        return applyMutation(uuid,username,repository.revoke(uuid,username,
-                                System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console")));
-                    }
-                    return applyMutation(uuid,username,repository.set(uuid,username,level,expiresAt,
-                            System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console")));
+                    VipAccountState updated = repository.setRemaining(uuid,username,level,
+                            remainingMillis,now,safe(source,"admin"),safe(operator,"console"));
+                    return applyMutation(uuid,username,updated,now);
                 } catch (Exception e) {
-                    return databaseFailure("设置 VIP 失败",e);
+                    return databaseFailure("设置 VIP 剩余时长失败",e);
                 }
             }
         },databaseExecutor);
     }
 
-    @Override public CompletableFuture<VipOperationResult> grant(final UUID uuid, final String username,
-                                                                  final int level, final long durationMillis,
-                                                                  final String source, final String operator) {
-        if (uuid == null) { return invalidPlayer(); }
-        if (catalog.get(level) == null) { return invalidLevel(uuid); }
-        if (durationMillis <= 0L) { return invalidDuration(uuid); }
+    @Override
+    public CompletableFuture<VipOperationResult> add(final UUID uuid, final String username,
+                                                      final int level, final long durationMillis,
+                                                      final String source, final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (catalog.get(level) == null) {
+            return invalidLevel(uuid);
+        }
+        if (durationMillis <= 0L) {
+            return invalidDuration(uuid);
+        }
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
             @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
                 try {
-                    return applyMutation(uuid,username,repository.grant(uuid,username,level,durationMillis,
-                            System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console")));
+                    VipAccountState updated = repository.add(uuid,username,level,durationMillis,
+                            now,safe(source,"admin"),safe(operator,"console"));
+                    return applyMutation(uuid,username,updated,now);
+                } catch (Exception e) {
+                    return databaseFailure("增加 VIP 剩余时长失败",e);
+                }
+            }
+        },databaseExecutor);
+    }
+
+    @Override
+    public CompletableFuture<VipOperationResult> grant(final UUID uuid, final String username,
+                                                        final int level, final long durationMillis,
+                                                        final String source, final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (catalog.get(level) == null) {
+            return invalidLevel(uuid);
+        }
+        if (durationMillis <= 0L) {
+            return invalidDuration(uuid);
+        }
+        return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
+            @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
+                try {
+                    VipAccountState updated = repository.grant(uuid,username,level,durationMillis,
+                            now,safe(source,"admin"),safe(operator,"console"));
+                    return applyMutation(uuid,username,updated,now);
                 } catch (Exception e) {
                     return databaseFailure("授予 VIP 失败",e);
                 }
@@ -277,34 +390,47 @@ public final class VipServiceImpl implements VipApi {
         },databaseExecutor);
     }
 
-    @Override public CompletableFuture<VipOperationResult> extend(final UUID uuid, final String username,
-                                                                   final long durationMillis,
-                                                                   final String source, final String operator) {
-        if (uuid == null) { return invalidPlayer(); }
-        if (durationMillis <= 0L) { return invalidDuration(uuid); }
+    @Override
+    public CompletableFuture<VipOperationResult> extend(final UUID uuid, final String username,
+                                                         final long durationMillis,
+                                                         final String source, final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (durationMillis <= 0L) {
+            return invalidDuration(uuid);
+        }
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
             @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
                 try {
-                    List<VipGrantRecord> records = repository.extend(uuid,username,durationMillis,
-                            System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console"));
-                    if (records == null) {
-                        return VipOperationResult.failure(VipOperationCode.NOT_ACTIVE,getStatus(uuid),"当前没有有效 VIP");
+                    VipAccountState updated = repository.extend(uuid,username,durationMillis,
+                            now,safe(source,"admin"),safe(operator,"console"));
+                    if (updated == null) {
+                        return VipOperationResult.failure(VipOperationCode.NOT_ACTIVE,
+                                getStatus(uuid),"当前没有有效 VIP");
                     }
-                    return applyMutation(uuid,username,records);
+                    return applyMutation(uuid,username,updated,now);
                 } catch (Exception e) {
-                    return databaseFailure("延长 VIP 失败",e);
+                    return databaseFailure("延长 VIP 剩余时长失败",e);
                 }
             }
         },databaseExecutor);
     }
-    @Override public CompletableFuture<VipOperationResult> revoke(final UUID uuid, final String username,
-                                                                   final String source, final String operator) {
-        if (uuid == null) { return invalidPlayer(); }
+
+    @Override
+    public CompletableFuture<VipOperationResult> revoke(final UUID uuid, final String username,
+                                                         final String source, final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
             @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
                 try {
-                    return applyMutation(uuid,username,repository.revoke(uuid,username,
-                            System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console")));
+                    VipAccountState updated = repository.revoke(uuid,username,now,
+                            safe(source,"admin"),safe(operator,"console"));
+                    return applyMutation(uuid,username,updated,now);
                 } catch (Exception e) {
                     return databaseFailure("撤销 VIP 失败",e);
                 }
@@ -312,18 +438,62 @@ public final class VipServiceImpl implements VipApi {
         },databaseExecutor);
     }
 
-    @Override public CompletableFuture<VipOperationResult> revokeLevel(final UUID uuid, final String username,
-                                                                        final int level, final String source,
-                                                                        final String operator) {
-        if (uuid == null) { return invalidPlayer(); }
-        if (catalog.get(level) == null) { return invalidLevel(uuid); }
+    @Override
+    public CompletableFuture<VipOperationResult> revokeLevel(final UUID uuid, final String username,
+                                                              final int level, final String source,
+                                                              final String operator) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (catalog.get(level) == null) {
+            return invalidLevel(uuid);
+        }
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
             @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
                 try {
-                    return applyMutation(uuid,username,repository.revokeLevel(uuid,username,level,
-                            System.currentTimeMillis(),safe(source,"admin"),safe(operator,"console")));
+                    VipAccountState updated = repository.revokeLevel(uuid,username,level,now,
+                            safe(source,"admin"),safe(operator,"console"));
+                    return applyMutation(uuid,username,updated,now);
                 } catch (Exception e) {
                     return databaseFailure("撤销 VIP 等级失败",e);
+                }
+            }
+        },databaseExecutor);
+    }
+
+    @Override
+    public CompletableFuture<VipOperationResult> switchActive(final UUID uuid, final String username,
+                                                               final int targetLevel) {
+        if (uuid == null) {
+            return invalidPlayer();
+        }
+        if (targetLevel <= 0 || catalog.get(targetLevel) == null) {
+            return invalidLevel(uuid);
+        }
+        final long cooldownMillis = settings.getSwitchCooldownMillis();
+        return CompletableFuture.supplyAsync(new java.util.function.Supplier<VipOperationResult>() {
+            @Override public VipOperationResult get() {
+                long now = System.currentTimeMillis();
+                try {
+                    VipAccountState.SwitchResult result = repository.switchActive(uuid,username,
+                            targetLevel,now,cooldownMillis,"player",safe(username,"player"));
+                    if (!result.isSuccess()) {
+                        return VipOperationResult.failure(result.getCode(),getStatus(uuid),
+                                switchFailureDetail(result.getCode()),
+                                result.getCooldownRemainingMillis(),result.getNextSwitchAt());
+                    }
+                    VipAccountState switched = result.getState();
+                    cache.put(uuid,switched);
+                    if (Bukkit.getPlayer(uuid) != null) {
+                        syncLuckPerms(uuid);
+                    }
+                    long statusNow = System.currentTimeMillis();
+                    VipStatus status = toStatus(switched.settle(statusNow),statusNow,cooldownMillis);
+                    return VipOperationResult.success(status,result.getCooldownRemainingMillis(),
+                            result.getNextSwitchAt());
+                } catch (Exception e) {
+                    return databaseFailure("切换 VIP 等级失败",e);
                 }
             }
         },databaseExecutor);
@@ -333,11 +503,12 @@ public final class VipServiceImpl implements VipApi {
         if (!settings.isDailyRewardEnabled()) {
             return completedDaily(new VipDailyRewardResult(VipDailyRewardCode.NOT_CONFIGURED,"","每日奖励未启用"));
         }
+        final long checkNow = System.currentTimeMillis();
         final VipStatus status = getStatus(uuid);
-        if (!status.isActive(System.currentTimeMillis())) {
+        if (!isStatusActive(status,checkNow)) {
             return completedDaily(new VipDailyRewardResult(VipDailyRewardCode.NOT_VIP,"","没有有效 VIP"));
         }
-        final VipLevel level = catalog.get(status.getLevel());
+        final VipLevel level = catalog.get(status.getActiveLevel());
         if (level == null || !level.hasDailyReward()) {
             return completedDaily(new VipDailyRewardResult(VipDailyRewardCode.NOT_CONFIGURED,"","等级未配置每日奖励"));
         }
@@ -349,7 +520,7 @@ public final class VipServiceImpl implements VipApi {
         return CompletableFuture.supplyAsync(new java.util.function.Supplier<Boolean>() {
             @Override public Boolean get() {
                 try {
-                    return Boolean.valueOf(repository.claimDaily(uuid,claimDate,status.getLevel(),
+                    return Boolean.valueOf(repository.claimDaily(uuid,claimDate,status.getActiveLevel(),
                             level.getDailyRewardKey(),now));
                 } catch (Exception e) {
                     throw new RuntimeException("领取每日奖励失败",e);
@@ -370,6 +541,7 @@ public final class VipServiceImpl implements VipApi {
             }
         });
     }
+
     private void deliverDailyReward(UUID uuid, String username, VipLevel level, String claimDate) {
         final Player player = Bukkit.getPlayer(uuid);
         if (player == null) {
@@ -380,10 +552,14 @@ public final class VipServiceImpl implements VipApi {
         final List<String> rewardMessages = level.getDailyRewardMessages();
         plugin.getServer().getScheduler().runTask(plugin,new Runnable() {
             @Override public void run() {
-                if (!player.isOnline()) { return; }
+                if (!player.isOnline()) {
+                    return;
+                }
                 for (String rawCommand : commands) {
                     String command = replacePlaceholders(rawCommand,player,level,claimDate);
-                    if (command.startsWith("/")) { command = command.substring(1); }
+                    if (command.startsWith("/")) {
+                        command = command.substring(1);
+                    }
                     try {
                         boolean dispatched = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),command);
                         if (!dispatched) {
@@ -397,13 +573,17 @@ public final class VipServiceImpl implements VipApi {
                 for (String rawMessage : rewardMessages) {
                     player.sendMessage(ColorCode.translate(replacePlaceholders(rawMessage,player,level,claimDate)));
                 }
-                if (rewardMessages.isEmpty()) { player.sendMessage(messages.getWithPrefix("daily.delivered")); }
+                if (rewardMessages.isEmpty()) {
+                    player.sendMessage(messages.getWithPrefix("daily.delivered"));
+                }
             }
         });
     }
 
     private String replacePlaceholders(String template, Player player, VipLevel level, String claimDate) {
-        if (template == null) { return ""; }
+        if (template == null) {
+            return "";
+        }
         return template.replace("{player}",player.getName())
                 .replace("{uuid}",player.getUniqueId().toString())
                 .replace("{level}",String.valueOf(level.getLevel()))
@@ -413,7 +593,9 @@ public final class VipServiceImpl implements VipApi {
     }
 
     @Override public void syncLuckPerms(UUID uuid) {
-        if (uuid == null) { return; }
+        if (uuid == null) {
+            return;
+        }
         VipStatus status = getStatus(uuid);
         applyLuckPerms(uuid,groupFor(status,System.currentTimeMillis()));
     }
@@ -423,35 +605,53 @@ public final class VipServiceImpl implements VipApi {
             return;
         }
         plugin.getServer().getScheduler().runTask(plugin,new Runnable() {
-            @Override public void run() { luckPerms.syncGroup(uuid,group,null); }
+            @Override public void run() {
+                luckPerms.syncGroup(uuid,group,null);
+            }
         });
     }
 
     private String groupFor(VipStatus status, long now) {
-        if (status != null && status.isActive(now)) {
-            VipLevel level = catalog.get(status.getLevel());
-            if (level != null) { return level.getGroup(); }
+        if (isStatusActive(status,now)) {
+            return groupForLevel(status.getActiveLevel());
         }
         return settings.getDefaultGroup();
     }
 
-    private VipOperationResult applyMutation(UUID uuid, String username, List<VipGrantRecord> records) {
-        long now = System.currentTimeMillis();
-        CachedVip entry = new CachedVip(username,toGrants(records),now);
-        cache.put(uuid,entry);
-        if (Bukkit.getPlayer(uuid) != null) { syncLuckPerms(uuid); }
-        return VipOperationResult.success(entry.getStatus(uuid));
-    }
-
-    private List<VipGrant> toGrants(List<VipGrantRecord> records) {
-        List<VipGrant> grants = new ArrayList<VipGrant>();
-        if (records != null) {
-            for (VipGrantRecord record : records) {
-                grants.add(new VipGrant(record.getUuid(),record.getLevel(),record.getExpiresAt(),
-                        record.getSource(),record.getUpdatedAt()));
+    private String groupForLevel(int level) {
+        if (level > 0) {
+            VipLevel vipLevel = catalog.get(level);
+            if (vipLevel != null) {
+                return vipLevel.getGroup();
             }
         }
-        return VipGrantSelection.activeSorted(grants,System.currentTimeMillis());
+        return settings.getDefaultGroup();
+    }
+
+    private boolean isStatusActive(VipStatus status, long now) {
+        return status != null && status.getActiveLevel() > 0
+                && status.getActiveRemainingMillis(now) > 0L;
+    }
+
+    private VipStatus toStatus(VipAccountState state, long now) {
+        return toStatus(state,now,settings.getSwitchCooldownMillis());
+    }
+
+    private VipStatus toStatus(VipAccountState state, long now, long cooldownMillis) {
+        Map<Integer,Long> remaining = state.getRemainingByLevel();
+        long nextSwitchAt = state.getNextSwitchAt(now,cooldownMillis);
+        return new VipStatus(state.getUuid(),state.getUsername(),state.getActiveLevel(),remaining,
+                state.getLastSwitchAt(),nextSwitchAt,state.getLastAccountedAt(),state.getUpdatedAt());
+    }
+
+    private VipOperationResult applyMutation(UUID uuid, String username, VipAccountState state, long now) {
+        cache.put(uuid,state);
+        if (Bukkit.getPlayer(uuid) != null) {
+            syncLuckPerms(uuid);
+        }
+        long statusNow = Math.max(System.currentTimeMillis(),state.getLastAccountedAt());
+        VipStatus status = toStatus(state.settle(statusNow),statusNow);
+        return VipOperationResult.success(status);
     }
 
     private VipOperationResult databaseFailure(String action, Exception e) {
@@ -468,7 +668,20 @@ public final class VipServiceImpl implements VipApi {
     }
 
     private CompletableFuture<VipOperationResult> invalidDuration(UUID uuid) {
-        return completedOperation(VipOperationResult.failure(VipOperationCode.INVALID_DURATION,getStatus(uuid),"持续时间无效"));
+        return completedOperation(VipOperationResult.failure(VipOperationCode.INVALID_DURATION,getStatus(uuid),"时长无效"));
+    }
+
+    private String switchFailureDetail(VipOperationCode code) {
+        switch (code) {
+            case SWITCH_COOLDOWN:
+                return "切换冷却中";
+            case TARGET_NOT_OWNED:
+                return "目标等级没有剩余时长";
+            case ALREADY_ACTIVE:
+                return "目标等级已是当前生效等级";
+            default:
+                return "";
+        }
     }
 
     private String safe(String value, String defaultValue) {
@@ -487,34 +700,14 @@ public final class VipServiceImpl implements VipApi {
         return future;
     }
 
-    private static final class CachedVip {
-        private final String username;
-        private final List<VipGrant> grants;
-        private final long loadedAt;
-
-        private CachedVip(String username, List<VipGrant> grants, long loadedAt) {
-            this.username = username == null ? "" : username;
-            this.grants = grants == null ? Collections.<VipGrant>emptyList() : grants;
-            this.loadedAt = loadedAt;
-        }
-
-        private String getUsername() { return username; }
-        private List<VipGrant> getGrants() { return grants; }
-        private long getLoadedAt() { return loadedAt; }
-
-        private VipStatus getStatus(UUID uuid) {
-            if (grants.isEmpty()) {
-                return new VipStatus(uuid,username,0,0L,loadedAt);
-            }
-            VipGrant current = grants.get(0);
-            return new VipStatus(uuid,username,current.getLevel(),current.getExpiresAt(),current.getUpdatedAt());
-        }
-    }
-
     private static final class NamedThreadFactory implements ThreadFactory {
         private final String name;
         private int counter;
-        private NamedThreadFactory(String name) { this.name = name; }
+
+        private NamedThreadFactory(String name) {
+            this.name = name;
+        }
+
         @Override public Thread newThread(Runnable runnable) {
             Thread thread = new Thread(runnable,name + "-" + (++counter));
             thread.setDaemon(true);

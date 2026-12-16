@@ -5,29 +5,34 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * MoBoxGame-VIP 稳定公共 API。
+ * MoBoxGame-VIP 稳定公共 API（版本 3）。
  *
  * <p>Level、Lobby 和游戏插件应通过 Bukkit ServicesManager 或
  * {@link VipApiProvider#get()} 获取本接口，不要直接访问 VIP 数据库表。</p>
  *
- * <p>状态读取使用内存缓存，不会在主线程查询 MySQL。写操作返回
- * {@link CompletableFuture}，调用方可按自己的线程模型处理回调。</p>
+ * <p>VIP 以“各等级独立剩余时长 + 当前选中生效等级”为核心。时间只消耗当前生效
+ * 等级，未生效等级余额冻结。状态读取使用内存缓存；写操作返回
+ * {@link CompletableFuture}，回调线程由调用方自行处理。</p>
  */
 public interface VipApi {
     /** API 版本。公共方法发生不兼容变更时递增。 */
-    String API_VERSION = "2";
+    String API_VERSION = "3";
 
     /**
-     * 插件默认等级数量。默认编号为 1-6；等级 1-3 与旧版单等级/三等级数据保持兼容，
-     * 等级 4-6 为新增档位。服务器可通过 vip.yml 自定义等级数量。
+     * 插件默认等级数量。默认编号为 1-6；服务器可通过 vip.yml 自定义等级数量。
      */
     int DEFAULT_LEVEL_COUNT = 6;
 
     /**
-     * 获取当前生效 VIP 状态。多个等级同时有效时返回等级最高者；同级取到期最晚者。
-     * 未知玩家返回等级 0 的空状态。
+     * 获取当前状态快照，包含当前生效等级、各等级剩余时长、切换冷却和更新时间。
+     * 未知玩家返回空状态。
      */
     VipStatus getStatus(UUID uuid);
+
+    /**
+     * 获取指定等级当前剩余时长（毫秒）。未持有或等级无效返回 0。
+     */
+    long getRemainingMillis(UUID uuid, int level);
 
     /**
      * 获取等级定义。默认定义支持 1-6，未知或未配置等级返回 null。
@@ -35,28 +40,30 @@ public interface VipApi {
     VipLevel getLevel(int level);
 
     /**
-     * 从 MySQL 加载或刷新当前玩家状态。完成后会更新缓存，并尝试同步 LuckPerms。
+     * 从 MySQL 加载玩家数据，按 last_accounted_at 结算经过时间并刷新缓存。
      */
     CompletableFuture<VipStatus> load(UUID uuid, String username);
 
     /**
-     * 获取全部当前有效的 VIP 授予记录，按等级从高到低、同级按到期时间从晚到早排序。
+     * 兼容旧 API：返回全部仍有剩余时长的等级快照，按等级从高到低排序。
+     *
+     * @deprecated 新调用应使用 {@link VipStatus#getRemainingByLevel()} 或
+     * {@link #getRemainingMillis(UUID, int)}。
      */
+    @Deprecated
     List<VipGrant> getActiveGrants(UUID uuid);
 
     /**
-     * 从 MySQL 加载全部有效 VIP 授予记录并刷新缓存。
+     * 兼容旧 API：加载并结算后返回全部仍有余额的等级快照。
+     *
+     * @deprecated 新调用应使用 {@link #load(UUID, String)}。
      */
+    @Deprecated
     CompletableFuture<List<VipGrant>> loadActiveGrants(UUID uuid, String username);
-
-    /**
-     * 当前有效 VIP 加成倍率；非 VIP 返回 1.0。
-     */
+    /** 当前生效 VIP 加成倍率；无有效 VIP 返回 1.0。 */
     double getMultiplier(UUID uuid);
 
-    /**
-     * 将基础数值乘以当前 VIP 倍率。
-     */
+    /** 将基础数值乘以当前生效 VIP 倍率。 */
     double applyMultiplier(UUID uuid, double baseAmount);
 
     /**
@@ -67,47 +74,57 @@ public interface VipApi {
      */
     boolean hasJoinFull(UUID uuid);
 
-    /**
-     * 是否拥有 VIP 优先队列资格；非有效 VIP 返回 false。
-     */
+    /** 是否拥有 VIP 优先队列资格；无有效 VIP 返回 false。 */
     boolean hasPriorityQueue(UUID uuid);
 
-    /**
-     * 当前队列优先级，非有效 VIP 返回 0。
-     */
+    /** 当前生效等级的队列优先级；无有效 VIP 返回 0。 */
     int getQueuePriority(UUID uuid);
 
     /**
-     * 直接设置指定等级与到期时间。到期时间使用 Unix 毫秒时间戳。
-     * 等级 0 等价于撤销当前生效等级。
+     * 将指定等级剩余时长直接设置为 remainingMillis。
+     * 等级 0 等价于撤销当前生效等级；正等级传入 0 表示清空该等级余额。
      */
     CompletableFuture<VipOperationResult> set(UUID uuid, String username, int level,
-                                               long expiresAt, String source, String operator);
+                                               long remainingMillis, String source, String operator);
 
     /**
-     * 授予指定等级 VIP。同级已有记录时从当前时间与现有到期时间较晚者开始延长；
-     * 不同等级互不吞并。
+     * 向指定等级增加 durationMillis 剩余时长，不影响其他等级余额。
+     */
+    CompletableFuture<VipOperationResult> add(UUID uuid, String username, int level,
+                                               long durationMillis, String source, String operator);
+
+    /**
+     * 授予指定等级时长，语义与 {@link #add(UUID, String, int, long, String, String)} 一致。
      */
     CompletableFuture<VipOperationResult> grant(UUID uuid, String username, int level,
                                                  long durationMillis, String source, String operator);
 
     /**
-     * 延长当前生效等级。已过期或没有有效 VIP 返回 NOT_ACTIVE。
+     * 向当前生效等级增加时长。无生效等级返回 NOT_ACTIVE。
      */
     CompletableFuture<VipOperationResult> extend(UUID uuid, String username,
                                                   long durationMillis, String source, String operator);
 
     /**
-     * 撤销当前生效等级；若仍有低级 VIP，会自动回退并同步 LuckPerms。
+     * 撤销当前生效等级；若仍有其他余额，按剩余时长最高者自动重选。
      */
     CompletableFuture<VipOperationResult> revoke(UUID uuid, String username,
                                                   String source, String operator);
 
     /**
-     * 撤销指定等级；若撤销的是当前生效等级，会自动回退到剩余最高等级。
+     * 撤销指定等级；若撤销的是当前生效等级，按剩余时长最高者自动重选。
      */
     CompletableFuture<VipOperationResult> revokeLevel(UUID uuid, String username, int level,
                                                        String source, String operator);
+
+    /**
+     * 手动切换当前生效等级。
+     *
+     * <p>目标等级必须有正剩余时长；成功会记录 last_switch_at 并触发 LuckPerms
+     * 同步。冷却期内返回 SWITCH_COOLDOWN 与可展示的剩余冷却毫秒，失败不改余额、
+     * 当前等级或权限组。自动选中不消耗手动切换冷却。</p>
+     */
+    CompletableFuture<VipOperationResult> switchActive(UUID uuid, String username, int targetLevel);
 
     /**
      * 领取当前生效等级的每日奖励。领取成功后奖励命令会在主线程执行。

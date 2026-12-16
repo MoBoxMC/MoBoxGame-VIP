@@ -1,6 +1,6 @@
 # MoBoxGame-VIP
 
-MoBoxGame 系列 Spigot 服务器的 VIP 管理插件，用于维护多个 VIP 等级的独立到期时间、LuckPerms 权限组、加成倍率和每日奖励。
+MoBoxGame 系列 Spigot 服务器的 VIP 管理插件，用于维护每个等级独立的剩余时长、当前生效等级、手动切换冷却、LuckPerms 权限组同步、加成倍率和每日奖励。
 
 ## 兼容性
 
@@ -23,7 +23,7 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 6. 重启服务器。
 7. 确认 MySQL 中已创建 VIP 数据表，或由管理员手动执行插件目录中的建表脚本。
 
-升级旧版本时，插件会把原有单等级 VIP 数据自动迁移到 `mg_vip_grant` 多等级授予表，并保留 `mg_player_profile` 中的旧 VIP 字段作为兼容镜像。旧数据按等级编号 1-3 保留；等级 4-6 为新增档位。
+旧版本升级时，插件会把旧 `mg_player_profile` 单等级数据与 `mg_vip_grant` 多等级记录按剩余时长迁移到 `mg_vip_account` 和 `mg_vip_balance`。迁移只在玩家尚无新账户记录时执行，重复启动不会重复导入；旧表保留用于历史查询。
 
 生产环境建议使用独立的 MySQL 最小权限账号，并妥善保护 `mysql.yml` 中的密码。
 
@@ -39,7 +39,7 @@ VIP 只维护业务数据，权限组由 LuckPerms 提供。插件不会直接�
 | 4 | SVIP+ | `svip_plus` | 蓝色 `&b` |
 | 5 | MVP | `mvp` | 金色 `&e` |
 | 6 | MVP+ | `mvp_plus` | 橙色 `&6` |
-| 非 VIP / 已过期 | - | `default` | - |
+| 非 VIP / 无有效时长 | - | `default` | - |
 
 颜色码与生产 LuckPerms 前缀一致。Spigot 1.8.8 中 `&e` 为浅金/黄色，`&6` 为深金/橙色，`&b` 为浅蓝。
 
@@ -72,17 +72,36 @@ mvp_plus -> mvp -> svip_plus -> svip -> vip_plus -> vip -> default
 
 当前六档仅保留默认等级、显示名、LuckPerms 组和继承关系，具体业务权限节点暂未分配；后续由管理员按统一权限表配置，普通玩家通用权限授予 `default`，VIP 专属基础权限授予 `vip`，高档会自动继承。
 
-同步规则：
+## 剩余时长规则
 
-- 同一玩家可以同时拥有多个不同 VIP 等级，每个等级独立计算到期时间。
-- 当前生效等级为“仍然有效且等级最高者”；多个同级记录不会重复创建，同级延长时取到期最晚时间。
-- 最高等级到期后，会自动回退到仍在有效期内的次高等级，并同步对应 LuckPerms 组。
-- 所有等级都过期或被撤销后，玩家回到 `luckperms.default-group`。
-- 玩家加入服务器、在线到期、管理员修改或执行 `/vipadmin reload` 后会重新同步。
-- 玩家没有有效 VIP 时不显示加入提示。
-- 满房加入和优先队列最终仍以 LuckPerms 权限节点为准。
+- 每个玩家每个 VIP 等级独立保存剩余时长，单位毫秒；不再以绝对到期时间作为扣时依据。
+- 时间只消耗当前生效等级。未生效等级的剩余时长保持冻结，直到被手动切换或因自动重选变为当前等级。
+- 当前等级耗尽后若还有溢出时间，会先按等级从低到高依次扣除仍有余量的其他等级。
+- 结算后若当前生效等级为空，会自动选择剩余时长最高的等级；若剩余时长相同，则选择等级数字更高的档位。
+- 原本没有选中等级但账号已有余额时，会自动选择剩余时长最高的等级，这段经过时间不会扣减尚未生效的余额。
+- 全部等级余额为 0 时状态为无 VIP，LuckPerms 主组切回 `luckperms.default-group`。
+- 自动选择与自动回退不写入手动切换时间，也不会重置或额外消耗手动切换冷却。
 
-## VIP 等级与到期配置
+示例：同时拥有 3 天 VIP 与 7 天 SVIP，当前生效为 SVIP。
+
+- 7 天后 SVIP 耗尽，VIP 的 3 天余额保留并自动成为当前生效。
+- 若玩家离线 8 天，先扣完 7 天 SVIP，剩余 1 天溢出时间会优先扣除等级更低的 VIP，最终 VIP 剩余 2 天并成为当前生效等级。
+
+### 手动切换与冷却
+
+- 使用 `/vip switch <等级>` 手动切换当前生效等级。
+- 目标等级必须拥有大于 0 的剩余时长；已经是当前等级时提示无需切换。
+- 手动切换默认冷却 3600 秒，可在 `config.yml` 的 `switch-cooldown-seconds` 中调整；旧配置缺少该键时自动使用 3600 秒。
+- 冷却中切换会提示剩余冷却时间。切换失败不会修改余额、当前生效等级或 LuckPerms 主组。
+- 切换成功后立即更新当前生效等级、记录本次手动切换时间，并同步对应 LuckPerms 组。
+- 自动回退、自动选择以及管理员撤销后的自动重选不受手动切换冷却限制。
+
+### 授予、增加与撤销
+
+- 向同一等级持续增加时长会累加到该等级余额，不影响其他等级。
+- 当前没有生效等级时，首次授予会自动选择剩余时长最高的已有等级。
+- 撤销当前生效等级后，剩余等级会按“剩余时长最高”自动重选；撤销未生效等级不会改变当前等级。
+## VIP 等级配置
 
 等级、倍率、LuckPerms 组、优先队列等级和每日奖励在 `plugins/MoBoxGame-VIP/vip.yml` 中维护。
 
@@ -130,14 +149,6 @@ levels:
 | `daily.commands` | 领取后由控制台执行的命令；留空表示不执行 |
 | `daily.messages` | 领取后发送给玩家的消息；留空表示不发送 |
 
-多等级规则：
-
-- 不同等级互不吞并，可以同时有效。
-- 当前生效等级只由仍有效的最高等级决定。
-- 同级再次授予时，从“当前时间与已有到期时间较晚者”开始增加时长。
-- 同级授予不会创建重复等级记录，而是延长该等级的唯一记录。
-- `/vip` 会显示当前生效等级，并额外列出全部有效 VIP 记录。
-
 每日奖励占位符：
 
 - `{player}`：玩家名
@@ -147,18 +158,21 @@ levels:
 - `{reward_key}`：奖励键
 - `{date}`：领取日期
 
-到期检查在 `config.yml` 中配置：
+结算与切换配置在 `config.yml` 中：
 
 ```yaml
+switch-cooldown-seconds: 3600
+
 expiry:
   check-interval-seconds: 60
   notify-player: true
 ```
 
-- `check-interval-seconds`：检查在线玩家是否到期的周期，单位秒。
-- `notify-player`：玩家在线到期时是否发送提示。
-- 到期时间以 MySQL 中保存的时间为准。
-- 玩家离线期间到期，会在下次加入时降级。
+- `switch-cooldown-seconds`：手动切换当前生效等级的冷却秒数，默认 `3600`。
+- `check-interval-seconds`：在线玩家余额结算与跨服数据刷新周期，单位秒。
+- `notify-player`：在线玩家当前等级耗尽并自动切换或回退时是否发送提示。
+- 余额结算时间以 MySQL 中保存的 `last_accounted_at` 与余额为权威依据。
+- 玩家离线期间经过的时间会在下次加载时按规则一次性结算，不会重复扣减。
 
 ## 每日奖励配置
 
@@ -185,19 +199,21 @@ join:
 
 | 命令 | 说明 | 权限 |
 |---|---|---|
-| `/vip` | 查看 VIP 状态 | `moboxgame.vip.use` |
-| `/vip help` | 查看玩家帮助 | `moboxgame.vip.use` |
+| `/vip` | 查看当前生效等级、当前剩余时长、切换冷却和各等级余额 | `moboxgame.vip.use` |
+| `/vip switch <等级>` | 手动切换当前生效等级 | `moboxgame.vip.use` |
 | `/vip reward` | 领取每日奖励 | `moboxgame.vip.use` |
+| `/vip help` | 查看玩家帮助 | `moboxgame.vip.use` |
 | `/vipinfo` | `/vip` 的别名 | `moboxgame.vip.use` |
-| `/vipadmin info <玩家或UUID>` | 查询 VIP 数据 | `moboxgame.vip.admin` |
-| `/vipadmin grant <玩家或UUID> <等级> <时间> [来源]` | 授予或延长指定等级 | `moboxgame.vip.admin` |
-| `/vipadmin set <玩家或UUID> <等级> <到期时间戳> [来源]` | 设置指定等级到期时间 | `moboxgame.vip.admin` |
-| `/vipadmin extend <玩家或UUID> <时间> [来源]` | 延长当前生效等级 | `moboxgame.vip.admin` |
-| `/vipadmin revoke <玩家或UUID> [等级] [来源]` | 撤销当前 VIP；指定等级时只撤销该等级 | `moboxgame.vip.admin` |
+| `/vipadmin info <玩家或UUID>` | 查询 VIP 余额与当前生效等级 | `moboxgame.vip.admin` |
+| `/vipadmin set <玩家或UUID> <等级> <剩余时长\|0> [来源]` | 将该等级剩余时长直接设置为指定值；`0` 表示清空该等级 | `moboxgame.vip.admin` |
+| `/vipadmin add <玩家或UUID> <等级> <时长> [来源]` | 向指定等级增加剩余时长，不影响其他等级 | `moboxgame.vip.admin` |
+| `/vipadmin grant <玩家或UUID> <等级> <时长> [来源]` | `add` 的兼容别名 | `moboxgame.vip.admin` |
+| `/vipadmin extend <玩家或UUID> <时长> [来源]` | 延长当前生效等级的剩余时长 | `moboxgame.vip.admin` |
+| `/vipadmin revoke <玩家或UUID> [等级] [来源]` | 撤销当前生效等级；指定等级时只撤销该等级 | `moboxgame.vip.admin` |
 | `/vipadmin reload` | 重载 VIP 配置 | `moboxgame.vip.admin` |
 | `/vipa` | `/vipadmin` 的别名 | `moboxgame.vip.admin` |
 
-时间示例：`30d`、`12h`、`30m`、`1y30d`。`grant` 对同级 VIP 会延长，不会吞并其他等级；`extend` 只延长当前生效等级。
+时间示例：`30d`、`12h`、`30m`、`1y30d`。`set` 的值是新的剩余时长而不是日期时间戳；`add` 与 `grant` 都表示累加。
 
 管理命令同时兼容过渡权限 `moboxgame.admin.vip`。
 
@@ -205,7 +221,7 @@ join:
 
 | 权限 | 说明 | 默认 |
 |---|---|---|
-| `moboxgame.vip.use` | 使用 `/vip` | `true` |
+| `moboxgame.vip.use` | 使用 `/vip` 与 `/vip switch` | `true` |
 | `moboxgame.vip.vip` | 等级 1 VIP 推荐权限 | `false` |
 | `moboxgame.vip.vip_plus` | 等级 2 VIP+ 推荐权限 | `false` |
 | `moboxgame.vip.svip` | 等级 3 SVIP 推荐权限 | `false` |
@@ -224,9 +240,25 @@ join:
 
 ## 常见问题
 
-### 玩家同时有多个 VIP，当前显示哪个等级
+### 同时拥有多个 VIP 时，当前生效哪个等级
 
-当前生效等级为仍然有效且等级最高的记录。最高等级到期后会自动回退到剩余有效等级中最高者；`/vip` 会列出全部有效记录。
+当前生效等级由 `active_level` 决定。首次获得任意余额时会自动选择剩余时长最高的等级；管理员撤销或当前等级耗尽后，也会按剩余时长自动重选。玩家可在冷却结束后使用 `/vip switch <等级>` 手动切换。
+
+### 未生效等级的剩余时长会减少吗
+
+不会。只有当前生效等级随时间消耗；其他等级余额冻结，只有在当前等级耗尽后的溢出时间结算中才会按等级从低到高被扣除。
+
+### 为什么离线很久后低级 VIP 也会减少
+
+当前等级耗尽后，延续的剩余时间会按等级从低到高依次扣除其他仍有余额的等级。这样可以避免只持有某个档位时出现时间空档。
+
+### 切换时提示冷却中
+
+手动切换默认有 3600 秒冷却。等待提示的剩余时间后再次执行 `/vip switch <等级>` 即可。自动回退、自动选择和管理员撤销后的自动重选不受该冷却限制。
+
+### 旧服务器升级后余额如何迁移
+
+升级首次启动时，插件读取旧 `mg_player_profile` 与 `mg_vip_grant` 中尚未过期的授予，按迁移时刻换算为剩余时长并写入新余额表，同时自动选择当前生效等级。新账户表已有该玩家记录时会跳过，不会重复导入旧权益。
 
 ### 旧服务器升级后为什么没有出现等级 4-6
 
@@ -242,15 +274,15 @@ join:
 4. 执行 `/vipadmin reload` 或让玩家重新加入。
 5. 查看服务器控制台是否有 LuckPerms 同步错误。
 
-### VIP 到期后没有降级
+### VIP 时间耗尽后没有降级
 
-检查 `luckperms.default-group` 是否存在，并确认 LuckPerms 可用。在线玩家到期会在检查周期后同步，离线玩家会在下次加入时同步。
+检查 `luckperms.default-group` 是否存在，并确认 LuckPerms 可用。在线玩家会在结算周期后自动重选并同步，离线玩家会在下次加入时结算并同步。
 
 ### 玩家无法领取每日奖励
 
 检查：
 
-1. 玩家当前 VIP 是否有效。
+1. 玩家当前生效等级是否仍有剩余时长。
 2. `daily-reward.enabled` 是否为 `true`。
 3. 对应等级的 `daily.commands` 或 `daily.messages` 是否已配置。
 4. 当天是否已经领取过。

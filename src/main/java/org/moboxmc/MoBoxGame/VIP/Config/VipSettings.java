@@ -18,6 +18,7 @@ public final class VipSettings {
     private final boolean luckPermsFailOnMissing;
     private final String defaultGroup;
     private final int expiryCheckIntervalSeconds;
+    private final int switchCooldownSeconds;
     private final boolean expiryNotifyPlayer;
     private final boolean syncLuckPermsOnJoin;
     private final boolean showStatusOnJoin;
@@ -33,7 +34,8 @@ public final class VipSettings {
 
     private VipSettings(int configVersion, String messagesFile, String mysqlFile, String vipFile,
                         boolean luckPermsEnabled, boolean luckPermsFailOnMissing, String defaultGroup,
-                        int expiryCheckIntervalSeconds, boolean expiryNotifyPlayer,
+                        int expiryCheckIntervalSeconds, int switchCooldownSeconds,
+                        boolean expiryNotifyPlayer,
                         boolean syncLuckPermsOnJoin, boolean showStatusOnJoin,
                         boolean autoClaimDailyOnJoin, boolean dailyRewardEnabled,
                         String dailyRewardTimeZone, int dailyRewardResetHour,
@@ -47,6 +49,7 @@ public final class VipSettings {
         this.luckPermsFailOnMissing = luckPermsFailOnMissing;
         this.defaultGroup = defaultGroup;
         this.expiryCheckIntervalSeconds = expiryCheckIntervalSeconds;
+        this.switchCooldownSeconds = switchCooldownSeconds;
         this.expiryNotifyPlayer = expiryNotifyPlayer;
         this.syncLuckPermsOnJoin = syncLuckPermsOnJoin;
         this.showStatusOnJoin = showStatusOnJoin;
@@ -65,6 +68,10 @@ public final class VipSettings {
         int interval = config.getInt("expiry.check-interval-seconds",60);
         if (interval < 10) {
             interval = 10;
+        }
+        int switchCooldownSeconds = config.getInt("switch-cooldown-seconds",3600);
+        if (switchCooldownSeconds < 0) {
+            switchCooldownSeconds = 0;
         }
         int resetHour = config.getInt("daily-reward.reset-hour",0);
         if (resetHour < 0 || resetHour > 23) {
@@ -87,6 +94,7 @@ public final class VipSettings {
                 config.getBoolean("luckperms.fail-on-missing",true),
                 config.getString("luckperms.default-group","default"),
                 interval,
+                switchCooldownSeconds,
                 config.getBoolean("expiry.notify-player",true),
                 config.getBoolean("join.sync-luckperms",true),
                 config.getBoolean("join.show-status",true),
@@ -128,6 +136,14 @@ public final class VipSettings {
 
     public String getDefaultGroup() {
         return defaultGroup;
+    }
+
+    public int getSwitchCooldownSeconds() {
+        return switchCooldownSeconds;
+    }
+
+    public long getSwitchCooldownMillis() {
+        return switchCooldownSeconds * 1000L;
     }
 
     public int getExpiryCheckIntervalSeconds() {
