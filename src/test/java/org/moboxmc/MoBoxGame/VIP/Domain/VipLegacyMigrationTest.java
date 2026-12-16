@@ -23,6 +23,7 @@ public class VipLegacyMigrationTest {
         data.addGrant(1,now + 3L * DAY,"player");
         data.addGrant(3,now + 7L * DAY,"player");
         data.addGrant(4,now - 1L,"player");
+        data.addGrant(5,now + DAY,"player");
         Map<UUID,VipLegacyMigration.PlayerLegacyData> source =
                 java.util.Collections.singletonMap(uuid,data);
 
@@ -33,7 +34,8 @@ public class VipLegacyMigrationTest {
         assertEquals(5L * DAY,state.getRemaining(1));
         assertEquals(7L * DAY,state.getRemaining(3));
         assertEquals(0L,state.getRemaining(4));
-        assertEquals(3,state.getActiveLevel());
+        assertEquals(DAY,state.getRemaining(5));
+        assertEquals(5,state.getActiveLevel());
         assertEquals(now,state.getLastAccountedAt());
     }
 

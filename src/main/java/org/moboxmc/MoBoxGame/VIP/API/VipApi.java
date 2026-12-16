@@ -106,13 +106,13 @@ public interface VipApi {
                                                   long durationMillis, String source, String operator);
 
     /**
-     * 撤销当前生效等级；若仍有其他余额，按剩余时长最高者自动重选。
+     * 撤销当前生效等级；若仍有其他余额，按仍有余量的最高等级自动重选。
      */
     CompletableFuture<VipOperationResult> revoke(UUID uuid, String username,
                                                   String source, String operator);
 
     /**
-     * 撤销指定等级；若撤销的是当前生效等级，按剩余时长最高者自动重选。
+     * 撤销指定等级；若撤销的是当前生效等级，按仍有余量的最高等级自动重选。
      */
     CompletableFuture<VipOperationResult> revokeLevel(UUID uuid, String username, int level,
                                                        String source, String operator);

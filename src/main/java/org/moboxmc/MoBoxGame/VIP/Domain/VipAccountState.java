@@ -141,7 +141,7 @@ public final class VipAccountState {
      * 按经过时间结算余额。
      *
      * <p>若原本存在当前生效等级，则先扣除该等级，耗尽后用溢出时间按等级从低到高
-     * 依次扣除；若原本没有选中等级但存在余额，则直接选择剩余时长最高的等级，
+     * 依次扣除；若原本没有选中等级但存在余额，则直接选择等级数字最高且仍有余额的等级，
      * 不消耗这段经过时间。</p>
      */
     public VipAccountState settle(long now) {
@@ -149,7 +149,7 @@ public final class VipAccountState {
         Map<Integer,Balance> next = copyBalances(balances);
         int selected = activeLevel;
         if (selected <= 0 || !next.containsKey(Integer.valueOf(selected))) {
-            int chosen = highestRemaining(next);
+            int chosen = highestLevelWithBalance(next);
             return new VipAccountState(uuid,username,chosen,next,lastSwitchAt,
                     effectiveNow,Math.max(updatedAt,effectiveNow));
         }
@@ -190,7 +190,7 @@ public final class VipAccountState {
         }
 
         if (selected == 0) {
-            selected = highestRemaining(next);
+            selected = highestLevelWithBalance(next);
         }
         return new VipAccountState(uuid,username,selected,next,lastSwitchAt,
                 effectiveNow,effectiveNow);
@@ -208,9 +208,9 @@ public final class VipAccountState {
         long updated = safeAdd(base.getRemaining(level),durationMillis);
         next.put(Integer.valueOf(level),new Balance(level,updated,
                 safeSource(source),safeSource(operator),clock));
-        int active = noActiveBefore ? highestRemaining(next) : base.getActiveLevel();
+        int active = noActiveBefore ? highestLevelWithBalance(next) : base.getActiveLevel();
         if (active <= 0) {
-            active = highestRemaining(next);
+            active = highestLevelWithBalance(next);
         }
         return new VipAccountState(uuid,username,active,next,base.getLastSwitchAt(),
                 clock,clock);
@@ -231,9 +231,9 @@ public final class VipAccountState {
             next.put(Integer.valueOf(level),new Balance(level,remainingMillis,
                     safeSource(source),safeSource(operator),clock));
         }
-        int active = noActiveBefore ? highestRemaining(next) : base.getActiveLevel();
+        int active = noActiveBefore ? highestLevelWithBalance(next) : base.getActiveLevel();
         if (active <= 0 || !next.containsKey(Integer.valueOf(active))) {
-            active = highestRemaining(next);
+            active = highestLevelWithBalance(next);
         }
         return new VipAccountState(uuid,username,active,next,base.getLastSwitchAt(),
                 clock,clock);
@@ -259,7 +259,7 @@ public final class VipAccountState {
         long clock = Math.max(now,base.getLastAccountedAt());
         Map<Integer,Balance> next = copyBalances(base.getBalances());
         next.remove(Integer.valueOf(base.getActiveLevel()));
-        int active = highestRemaining(next);
+        int active = highestLevelWithBalance(next);
         return new VipAccountState(uuid,username,active,next,base.getLastSwitchAt(),
                 clock,clock);
     }
@@ -274,7 +274,7 @@ public final class VipAccountState {
         long clock = Math.max(now,base.getLastAccountedAt());
         int active = base.getActiveLevel();
         if (active == level || active <= 0 || !next.containsKey(Integer.valueOf(active))) {
-            active = highestRemaining(next);
+            active = highestLevelWithBalance(next);
         }
         return new VipAccountState(uuid,username,active,next,base.getLastSwitchAt(),
                 clock,clock);
@@ -312,16 +312,12 @@ public final class VipAccountState {
         return result;
     }
 
-    private static int highestRemaining(Map<Integer,Balance> balances) {
+    private static int highestLevelWithBalance(Map<Integer,Balance> balances) {
         int selected = 0;
-        long bestRemaining = 0L;
         for (Map.Entry<Integer,Balance> entry : balances.entrySet()) {
             Balance balance = entry.getValue();
-            if (balance.getRemainingMillis() > bestRemaining
-                    || (balance.getRemainingMillis() == bestRemaining
-                    && balance.getLevel() > selected)) {
+            if (balance.getRemainingMillis() > 0L && balance.getLevel() > selected) {
                 selected = balance.getLevel();
-                bestRemaining = balance.getRemainingMillis();
             }
         }
         return selected;

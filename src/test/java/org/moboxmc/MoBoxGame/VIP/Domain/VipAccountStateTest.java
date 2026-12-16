@@ -73,14 +73,25 @@ public class VipAccountStateTest {
     }
 
     @Test
-    public void noActiveLevelAutoSelectsHighestBalanceWithoutConsumingElapsedTime() {
-        VipAccountState state = VipAccountState.of(uuid,"player",0,map(1L,3L * DAY,5L,5L * DAY),
+    public void noActiveLevelAutoSelectsHighestTierWithoutConsumingElapsedTime() {
+        VipAccountState state = VipAccountState.of(uuid,"player",0,map(1L,100L * DAY,5L,DAY),
                 0L,1000L,1000L).settle(1000L + 2L * DAY);
 
         assertEquals(5,state.getActiveLevel());
-        assertEquals(3L * DAY,state.getRemaining(1));
-        assertEquals(5L * DAY,state.getRemaining(5));
+        assertEquals(100L * DAY,state.getRemaining(1));
+        assertEquals(DAY,state.getRemaining(5));
         assertEquals(1000L + 2L * DAY,state.getLastAccountedAt());
+    }
+
+    @Test
+    public void fallbackChoosesMvpOverMuchLongerVipBalance() {
+        VipAccountState state = VipAccountState.of(uuid,"player",3,
+                map(1L,100L * DAY,3L,DAY,5L,DAY),0L,1000L,1000L).settle(1000L + DAY);
+
+        assertEquals(0L,state.getRemaining(3));
+        assertEquals(100L * DAY,state.getRemaining(1));
+        assertEquals(DAY,state.getRemaining(5));
+        assertEquals(5,state.getActiveLevel());
     }
     @Test
     public void manualSwitchEnforcesOwnershipAndCooldown() {
@@ -159,21 +170,21 @@ public class VipAccountStateTest {
     }
 
     @Test
-    public void revokeAndRevokeLevelReselectHighestRemaining() {
+    public void revokeAndRevokeLevelReselectHighestRemainingTier() {
         VipAccountState base = VipAccountState.of(uuid,"player",2,
-                map(1L,3L * DAY,2L,5L * DAY,3L,1L * DAY,4L,2L * DAY),0L,1000L,1000L);
+                map(1L,100L * DAY,2L,DAY,3L,DAY,4L,DAY,5L,DAY),0L,1000L,1000L);
 
         VipAccountState revokedActive = base.revoke(1000L,"admin","console");
-        assertEquals(1,revokedActive.getActiveLevel());
+        assertEquals(5,revokedActive.getActiveLevel());
         assertEquals(0L,revokedActive.getRemaining(2));
 
         VipAccountState revokedNonActive = revokedActive.revokeLevel(3,1000L,"admin","console");
-        assertEquals(1,revokedNonActive.getActiveLevel());
+        assertEquals(5,revokedNonActive.getActiveLevel());
         assertEquals(0L,revokedNonActive.getRemaining(3));
 
-        VipAccountState revokedCurrent = revokedNonActive.revokeLevel(1,1000L,"admin","console");
+        VipAccountState revokedCurrent = revokedNonActive.revokeLevel(5,1000L,"admin","console");
         assertEquals(4,revokedCurrent.getActiveLevel());
-        assertEquals(2L * DAY,revokedCurrent.getRemaining(4));
+        assertEquals(DAY,revokedCurrent.getRemaining(4));
     }
 
     @Test
