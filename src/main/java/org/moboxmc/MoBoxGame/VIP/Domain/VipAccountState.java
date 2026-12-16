@@ -140,17 +140,20 @@ public final class VipAccountState {
     /**
      * 按经过时间结算余额。
      *
-     * <p>若原本存在当前生效等级，则先扣除该等级，耗尽后用溢出时间按等级从低到高
-     * 依次扣除；若原本没有选中等级但存在余额，则直接选择等级数字最高且仍有余额的等级，
-     * 不消耗这段经过时间。</p>
+     * <p>若从未手动切换且当前等级不是仍有余量的最高 VIP 等级，则只把当前等级校正为
+     * 最高可用等级并推进结算时间，不扣余额、不写冷却；手动切换过且当前等级仍有余额时
+     * 保持用户选择。正常结算时先扣除当前等级，耗尽后用溢出时间按等级从低到高依次扣除，
+     * 最后在当前等级为空时选择仍有余量的最高 VIP 等级。</p>
      */
     public VipAccountState settle(long now) {
         long effectiveNow = Math.max(now,lastAccountedAt);
         Map<Integer,Balance> next = copyBalances(balances);
         int selected = activeLevel;
-        if (selected <= 0 || !next.containsKey(Integer.valueOf(selected))) {
-            int chosen = highestLevelWithBalance(next);
-            return new VipAccountState(uuid,username,chosen,next,lastSwitchAt,
+        int highest = highestLevelWithBalance(next);
+        boolean manualSelection = lastSwitchAt > 0L;
+        boolean activeValid = selected > 0 && next.containsKey(Integer.valueOf(selected));
+        if (!activeValid || (!manualSelection && selected != highest)) {
+            return new VipAccountState(uuid,username,highest,next,lastSwitchAt,
                     effectiveNow,Math.max(updatedAt,effectiveNow));
         }
         if (effectiveNow <= lastAccountedAt) {

@@ -47,19 +47,19 @@ public class VipAccountStateTest {
 
     @Test
     public void overflowConsumesRemainingLevelsFromLowToHigh() {
-        VipAccountState state = state(3,1000L,map(
+        VipAccountState state = state(4,1000L,map(
                 1L,12L * HOUR,
                 2L,2L * DAY,
                 3L,2L * DAY,
-                4L,5L * DAY));
+                4L,2L * DAY));
 
         VipAccountState settled = state.settle(1000L + 3L * DAY);
 
         assertEquals(0L,settled.getRemaining(1));
         assertEquals(36L * HOUR,settled.getRemaining(2));
-        assertEquals(0L,settled.getRemaining(3));
-        assertEquals(5L * DAY,settled.getRemaining(4));
-        assertEquals(4,settled.getActiveLevel());
+        assertEquals(2L * DAY,settled.getRemaining(3));
+        assertEquals(0L,settled.getRemaining(4));
+        assertEquals(3,settled.getActiveLevel());
     }
 
     @Test
@@ -84,9 +84,40 @@ public class VipAccountStateTest {
     }
 
     @Test
+    public void neverSwitchedLegacyActiveSelfHealsToHighestTierWithoutDeduction() {
+        long start = 1000L;
+        VipAccountState legacy = VipAccountState.of(uuid,"player",1,
+                map(1L,DAY,2L,2L * DAY,3L,3L * DAY,4L,4L * DAY),0L,start,start);
+
+        VipAccountState healed = legacy.settle(start + DAY);
+
+        assertEquals(4,healed.getActiveLevel());
+        assertEquals(DAY,healed.getRemaining(1));
+        assertEquals(2L * DAY,healed.getRemaining(2));
+        assertEquals(3L * DAY,healed.getRemaining(3));
+        assertEquals(4L * DAY,healed.getRemaining(4));
+        assertEquals(0L,healed.getLastSwitchAt());
+        assertEquals(start + DAY,healed.getLastAccountedAt());
+    }
+
+    @Test
+    public void manualSwitchSelectionDoesNotAutoPromoteToHigherTier() {
+        VipAccountState manual = VipAccountState.of(uuid,"player",1,
+                map(1L,10L * DAY,2L,DAY,4L,4L * DAY),5000L,5000L,5000L);
+
+        VipAccountState settled = manual.settle(5000L + DAY);
+
+        assertEquals(1,settled.getActiveLevel());
+        assertEquals(9L * DAY,settled.getRemaining(1));
+        assertEquals(DAY,settled.getRemaining(2));
+        assertEquals(4L * DAY,settled.getRemaining(4));
+        assertEquals(5000L,settled.getLastSwitchAt());
+    }
+
+    @Test
     public void fallbackChoosesMvpOverMuchLongerVipBalance() {
         VipAccountState state = VipAccountState.of(uuid,"player",3,
-                map(1L,100L * DAY,3L,DAY,5L,DAY),0L,1000L,1000L).settle(1000L + DAY);
+                map(1L,100L * DAY,3L,DAY,5L,DAY),1000L,1000L,1000L).settle(1000L + DAY);
 
         assertEquals(0L,state.getRemaining(3));
         assertEquals(100L * DAY,state.getRemaining(1));
@@ -95,37 +126,38 @@ public class VipAccountStateTest {
     }
     @Test
     public void manualSwitchEnforcesOwnershipAndCooldown() {
+        long baseTime = 1000L + COOLDOWN;
         VipAccountState base = VipAccountState.of(uuid,"player",1,map(1L,3L * DAY,2L,5L * DAY),
-                0L,1000L,1000L).settle(1000L);
+                1000L,baseTime,baseTime).settle(baseTime);
 
-        VipAccountState.SwitchResult success = base.switchActive(2,1000L,COOLDOWN);
+        VipAccountState.SwitchResult success = base.switchActive(2,baseTime,COOLDOWN);
         assertEquals(VipOperationCode.SUCCESS,success.getCode());
         assertEquals(2,success.getState().getActiveLevel());
-        assertEquals(1000L,success.getState().getLastSwitchAt());
+        assertEquals(baseTime,success.getState().getLastSwitchAt());
         assertEquals(COOLDOWN,success.getCooldownRemainingMillis());
-        assertEquals(1000L + COOLDOWN,success.getNextSwitchAt());
+        assertEquals(baseTime + COOLDOWN,success.getNextSwitchAt());
         assertEquals(3L * DAY,success.getState().getRemaining(1));
         assertEquals(5L * DAY,success.getState().getRemaining(2));
 
-        VipAccountState.SwitchResult cooling = success.getState().switchActive(1,2000L,COOLDOWN);
+        VipAccountState.SwitchResult cooling = success.getState().switchActive(1,baseTime + 1000L,COOLDOWN);
         assertEquals(VipOperationCode.SWITCH_COOLDOWN,cooling.getCode());
         assertEquals(COOLDOWN - 1000L,cooling.getCooldownRemainingMillis());
         assertEquals(2,cooling.getState().getActiveLevel());
 
         VipAccountState.SwitchResult notOwned = success.getState().switchActive(4,
-                1000L + COOLDOWN,COOLDOWN);
+                baseTime + COOLDOWN,COOLDOWN);
         assertEquals(VipOperationCode.TARGET_NOT_OWNED,notOwned.getCode());
         assertEquals(2,notOwned.getState().getActiveLevel());
 
-        VipAccountState.SwitchResult already = success.getState().switchActive(2,2000L,COOLDOWN);
+        VipAccountState.SwitchResult already = success.getState().switchActive(2,baseTime + 1000L,COOLDOWN);
         assertEquals(VipOperationCode.ALREADY_ACTIVE,already.getCode());
         assertEquals(2,already.getState().getActiveLevel());
 
         VipAccountState.SwitchResult later = success.getState().switchActive(1,
-                1000L + COOLDOWN,COOLDOWN);
+                baseTime + COOLDOWN,COOLDOWN);
         assertEquals(VipOperationCode.SUCCESS,later.getCode());
         assertEquals(1,later.getState().getActiveLevel());
-        assertEquals(1000L + COOLDOWN,later.getState().getLastSwitchAt());
+        assertEquals(baseTime + COOLDOWN,later.getState().getLastSwitchAt());
     }
 
     @Test
@@ -172,7 +204,7 @@ public class VipAccountStateTest {
     @Test
     public void revokeAndRevokeLevelReselectHighestRemainingTier() {
         VipAccountState base = VipAccountState.of(uuid,"player",2,
-                map(1L,100L * DAY,2L,DAY,3L,DAY,4L,DAY,5L,DAY),0L,1000L,1000L);
+                map(1L,100L * DAY,2L,DAY,3L,DAY,4L,DAY,5L,DAY),1000L,1000L,1000L);
 
         VipAccountState revokedActive = base.revoke(1000L,"admin","console");
         assertEquals(5,revokedActive.getActiveLevel());
